@@ -4,21 +4,22 @@ export async function POST(req: Request) {
   try {
     const { planId, name, email, phone } = await req.json();
 
-    const secretKey = process.env.TOYYIBPAY_SECRET_KEY || 'k8bb9jnh-ky3j-9spz-nrv3-jneu3t11qqvg';
-    const categoryCode = process.env.TOYYIBPAY_CATEGORY_CODE || '2mvmzkh3';
+    const secretKey = (process.env.TOYYIBPAY_SECRET_KEY || 'k8bb9jnh-ky3j-9spz-nrv3-jneu3t11qqvg').trim();
+    const categoryCode = (process.env.TOYYIBPAY_CATEGORY_CODE || '2mvmzkh3').trim();
 
     // Harga dalam sen (RM 2.00 = 200 sen, RM 10.00 = 1000 sen)
+    // Nota: billName ToyyibPay dihadkan kepada maksima 30 aksara
     let billAmount = 1000;
-    let billName = 'PenaDigital AI Pro (Bulanan)';
+    let billName = 'PenaDigital AI Pro Bulanan';
     let billDesc = 'Langganan PenaDigital AI Pro tanpa had surat rasmi standard';
 
     if (planId === 'pay_per_surat') {
       billAmount = 200;
-      billName = 'PenaDigital AI 1 Surat (Word & PDF)';
+      billName = 'PenaDigital AI (1 Surat)';
       billDesc = 'Akses 1 surat rasmi format Word & PDF tanpa watermark';
     } else if (planId === 'kumpulan') {
       billAmount = 3000;
-      billName = 'PenaDigital AI Pakej Komuniti / AJK';
+      billName = 'PenaDigital AI Komuniti';
       billDesc = 'Akses 3-5 pengguna untuk organisasi dan peniaga';
     }
 
@@ -51,7 +52,17 @@ export async function POST(req: Request) {
       body: formData.toString(),
     });
 
-    const data = await toyyibResponse.json();
+    const rawText = await toyyibResponse.text();
+    let data: any = null;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      console.error('ToyyibPay Non-JSON Response:', rawText);
+      return NextResponse.json(
+        { error: `Maklum balas tidak sah dari ToyyibPay: ${rawText.slice(0, 120)}` },
+        { status: 500 }
+      );
+    }
 
     if (Array.isArray(data) && data[0]?.BillCode) {
       const billCode = data[0].BillCode;
@@ -63,8 +74,9 @@ export async function POST(req: Request) {
     }
 
     console.error('ToyyibPay Error Response:', data);
+    const detailMsg = data?.msg || data?.message || (typeof data === 'string' ? data : JSON.stringify(data));
     return NextResponse.json(
-      { error: 'Gagal menjana pautan bayaran ToyyibPay. Sila semak semula kunci rahsia atau kategori.' },
+      { error: `Gagal menjana pautan bayaran ToyyibPay (${detailMsg}). Sila semak status akaun, kunci rahsia, atau kategori.` },
       { status: 500 }
     );
   } catch (error: any) {
