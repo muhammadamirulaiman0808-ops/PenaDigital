@@ -1,26 +1,48 @@
 'use client';
 
-import React, { useState } from 'react';
-import { X, Check, Crown, Loader2, CreditCard, ShieldCheck } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Check, Crown, Loader2, CreditCard, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { GoogleUser } from '@/types/auth';
+import { validateEmail, validateMalaysianPhone } from '@/lib/validation';
 
 interface PricingModalProps {
   isOpen: boolean;
   onClose: () => void;
+  user?: GoogleUser | null;
 }
 
-export const PricingModal: React.FC<PricingModalProps> = ({ isOpen, onClose }) => {
+export const PricingModal: React.FC<PricingModalProps> = ({ isOpen, onClose, user }) => {
   const [selectedPlan, setSelectedPlan] = useState<'pay_per_surat' | 'pro' | null>(null);
-  const [payerName, setPayerName] = useState('');
-  const [payerEmail, setPayerEmail] = useState('');
+  const [payerName, setPayerName] = useState(user?.name || '');
+  const [payerEmail, setPayerEmail] = useState(user?.email || '');
   const [payerPhone, setPayerPhone] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  useEffect(() => {
+    if (user) {
+      setPayerName((prev) => prev || user.name);
+      setPayerEmail((prev) => prev || user.email);
+    }
+  }, [user]);
+
   if (!isOpen) return null;
+
+  const emailFeedback = validateEmail(payerEmail, true);
+  const phoneFeedback = validateMalaysianPhone(payerPhone, true);
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPlan) return;
+
+    if (emailFeedback.status === 'error') {
+      setErrorMessage(emailFeedback.message || 'Sila masukkan emel yang sah.');
+      return;
+    }
+    if (phoneFeedback.status === 'error') {
+      setErrorMessage(phoneFeedback.message || 'Sila masukkan no. telefon Malaysia yang sah.');
+      return;
+    }
 
     setIsLoading(true);
     setErrorMessage('');
@@ -107,19 +129,36 @@ export const PricingModal: React.FC<PricingModalProps> = ({ isOpen, onClose }) =
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Alamat Emel (Untuk Resit FPX)</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-slate-700">Alamat Emel (Untuk Resit FPX)</label>
+                {user && payerEmail.trim().toLowerCase() === user.email.toLowerCase() && (
+                  <span className="text-[10px] font-bold text-emerald-700 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Disahkan Google
+                  </span>
+                )}
+              </div>
               <input
                 type="email"
                 required
-                placeholder="Cth: nama@email.com"
+                placeholder="Cth: nama@gmail.com"
                 value={payerEmail}
                 onChange={(e) => setPayerEmail(e.target.value)}
                 className="w-full text-xs px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
               />
+              {payerEmail && emailFeedback.suggestion && (
+                <button
+                  type="button"
+                  onClick={() => setPayerEmail(emailFeedback.suggestion!)}
+                  className="mt-1 text-[11px] text-red-600 underline font-semibold"
+                >
+                  Adakah anda maksudkan {emailFeedback.suggestion}? Klik untuk betulkan
+                </button>
+              )}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">No. Telefon</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">No. Telefon (Malaysia)</label>
               <input
                 type="tel"
                 required

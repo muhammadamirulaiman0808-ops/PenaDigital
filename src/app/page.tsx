@@ -6,10 +6,20 @@ import { TemplateSelector } from '@/components/TemplateSelector';
 import { LetterForm } from '@/components/LetterForm';
 import { LetterPreview } from '@/components/LetterPreview';
 import { PricingModal } from '@/components/PricingModal';
+import { GoogleLoginModal } from '@/components/GoogleLoginModal';
+import { PwaInstallBanner } from '@/components/PwaInstallBanner';
 import { LetterTemplate, LetterFormData, GeneratedLetter } from '@/types/letter';
-import { LETTER_TEMPLATES } from '@/lib/templates';
+import { GoogleUser } from '@/types/auth';
 import { formatMalaysianLetter } from '@/lib/letterFormatter';
-import { CheckCircle, ShieldCheck, Clock, FileDown, HelpCircle } from 'lucide-react';
+import { CheckCircle, ShieldCheck, Clock, FileDown, HelpCircle, History, Trash2, ArrowRight } from 'lucide-react';
+
+interface SavedLetterItem {
+  id: string;
+  title: string;
+  date: string;
+  letter: GeneratedLetter;
+  formData: LetterFormData;
+}
 
 export default function Home() {
   const [selectedTemplate, setSelectedTemplate] = useState<LetterTemplate | null>(null);
@@ -21,22 +31,82 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
   const [freeLettersUsed, setFreeLettersUsed] = useState(0);
   const [isPricingOpen, setIsPricingOpen] = useState(false);
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [user, setUser] = useState<GoogleUser | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [canInstallPwa, setCanInstallPwa] = useState(false);
+  const [pwaTriggerCount, setPwaTriggerCount] = useState(0);
+  const [recentLetters, setRecentLetters] = useState<SavedLetterItem[]>([]);
 
   useEffect(() => {
-    const saved = localStorage.getItem('surat_ai_quota');
-    if (saved) {
-      setFreeLettersUsed(parseInt(saved, 10) || 0);
+    const savedQuota = localStorage.getItem('surat_ai_quota');
+    if (savedQuota) {
+      setFreeLettersUsed(parseInt(savedQuota, 10) || 0);
+    }
+
+    const savedUser = localStorage.getItem('penadigital_user');
+    if (savedUser) {
+      try {
+        setUser(JSON.parse(savedUser));
+      } catch {
+        localStorage.removeItem('penadigital_user');
+      }
+    }
+
+    const savedHistory = localStorage.getItem('penadigital_history');
+    if (savedHistory) {
+      try {
+        setRecentLetters(JSON.parse(savedHistory));
+      } catch {
+        localStorage.removeItem('penadigital_history');
+      }
     }
 
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       if (urlParams.get('payment') === 'success') {
         setPaymentSuccess(true);
-        localStorage.setItem('surat_ai_quota', '0'); // Reset / grant access
+        localStorage.setItem('surat_ai_quota', '0');
       }
     }
   }, []);
+
+  const handleLoginSuccess = (loggedInUser: GoogleUser) => {
+    setUser(loggedInUser);
+    localStorage.setItem('penadigital_user', JSON.stringify(loggedInUser));
+  };
+
+  const handleLogout = async () => {
+    setUser(null);
+    localStorage.removeItem('penadigital_user');
+    await fetch('/api/auth/google', { method: 'DELETE' }).catch(() => {});
+  };
+
+  const saveToHistory = (letter: GeneratedLetter, data: LetterFormData) => {
+    const newItem: SavedLetterItem = {
+      id: `${Date.now()}`,
+      title: letter.subject,
+      date: letter.dateAndRef.date,
+      letter,
+      formData: data,
+    };
+    const updated = [newItem, ...recentLetters].slice(0, 5);
+    setRecentLetters(updated);
+    localStorage.setItem('penadigital_history', JSON.stringify(updated));
+  };
+
+  const handleClearHistory = () => {
+    setRecentLetters([]);
+    localStorage.removeItem('penadigital_history');
+  };
+
+  const handleOpenRecent = (item: SavedLetterItem) => {
+    setFormData(item.formData);
+    setGeneratedLetter(item.letter);
+    setIsMock(false);
+    setGenerationMessage('Dibuka daripada rekod sejarah surat anda.');
+    setStep('preview');
+  };
 
   const handleSelectTemplate = (template: LetterTemplate) => {
     setSelectedTemplate(template);
@@ -64,18 +134,18 @@ export default function Home() {
         setGeneratedLetter(result.letter);
         setIsMock(result.isMock || false);
         setGenerationMessage(result.message || '');
+        saveToHistory(result.letter, data);
         setStep('preview');
 
-        // Increment quota
         const updatedQuota = freeLettersUsed + 1;
         setFreeLettersUsed(updatedQuota);
         localStorage.setItem('surat_ai_quota', updatedQuota.toString());
       } else {
-        // Fallback to local formatter
         const fallback = formatMalaysianLetter(data);
         setGeneratedLetter(fallback);
         setIsMock(true);
         setGenerationMessage('Dijana menggunakan enjin templat standard.');
+        saveToHistory(fallback, data);
         setStep('preview');
       }
     } catch (err) {
@@ -84,6 +154,7 @@ export default function Home() {
       setGeneratedLetter(fallback);
       setIsMock(true);
       setGenerationMessage('Menjana secara mod templat tempatan.');
+      saveToHistory(fallback, data);
       setStep('preview');
     } finally {
       setIsLoading(false);
@@ -102,15 +173,71 @@ export default function Home() {
     setGeneratedLetter(null);
   };
 
+  const stepIndex = step === 'selector' ? 1 : step === 'form' ? 2 : 3;
+
   return (
     <>
       <Header
         freeLettersUsed={freeLettersUsed}
         maxFreeLetters={3}
         onOpenPricing={() => setIsPricingOpen(true)}
+        user={user}
+        onOpenLogin={() => setIsLoginOpen(true)}
+        onLogout={handleLogout}
+        canInstallPwa={canInstallPwa}
+        onTriggerInstallPwa={() => setPwaTriggerCount((c) => c + 1)}
       />
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
+      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 w-full">
+        {/* 3-Step Interactive Progress Stepper */}
+        <div className="max-w-xl mx-auto mb-8 no-print">
+          <div className="flex items-center justify-between text-xs font-semibold">
+            {[
+              { num: 1, label: 'Pilih Templat' },
+              { num: 2, label: 'Isi Maklumat' },
+              { num: 3, label: 'Semak & Eksport' },
+            ].map((s, i) => {
+              const isActive = stepIndex === s.num;
+              const isDone = stepIndex > s.num;
+              return (
+                <React.Fragment key={s.num}>
+                  <div className="flex items-center space-x-2">
+                    <span
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold transition-colors ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-sm ring-4 ring-emerald-100'
+                          : isDone
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-slate-200 text-slate-500'
+                      }`}
+                    >
+                      {isDone ? '✓' : s.num}
+                    </span>
+                    <span
+                      className={
+                        isActive
+                          ? 'text-slate-900 font-bold'
+                          : isDone
+                          ? 'text-emerald-700'
+                          : 'text-slate-400'
+                      }
+                    >
+                      {s.label}
+                    </span>
+                  </div>
+                  {i < 2 && (
+                    <div
+                      className={`flex-1 h-0.5 mx-2 sm:mx-4 rounded ${
+                        stepIndex > s.num ? 'bg-emerald-400' : 'bg-slate-200'
+                      }`}
+                    />
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
+
         {paymentSuccess && (
           <div className="mb-6 bg-emerald-500 text-white p-4 rounded-xl shadow-lg flex items-center justify-between animate-fade-in no-print">
             <div className="flex items-center space-x-3">
@@ -130,14 +257,50 @@ export default function Home() {
             </button>
           </div>
         )}
+
         {step === 'selector' && (
           <div className="space-y-12">
+            {/* Recent Letters History */}
+            {recentLetters.length > 0 && (
+              <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2 text-sm font-bold text-slate-800">
+                    <History className="w-4 h-4 text-emerald-600" />
+                    <span>Surat Terkini Anda</span>
+                  </div>
+                  <button
+                    onClick={handleClearHistory}
+                    className="text-[11px] text-slate-400 hover:text-red-600 flex items-center space-x-1 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Padam Rekod</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {recentLetters.map((item) => (
+                    <button
+                      key={item.id}
+                      onClick={() => handleOpenRecent(item)}
+                      className="text-left p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition-all flex items-center justify-between gap-2 group"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-800 truncate">{item.title}</div>
+                        <div className="text-[11px] text-slate-500">{item.date}</div>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <TemplateSelector
               selectedTemplateId={selectedTemplate?.id || ''}
               onSelectTemplate={handleSelectTemplate}
             />
 
-            {/* Why choose this platform section (Section 4 & 9 of business plan) */}
+            {/* Why choose this platform section */}
             <div className="pt-8 border-t border-slate-200">
               <h2 className="text-center text-lg font-bold text-slate-800 mb-6">
                 Kenapa Guna PenaDigital AI?
@@ -182,7 +345,7 @@ export default function Home() {
               </div>
             </div>
 
-            {/* SEO & FAQ Section (Minggu 4 pelan perniagaan) */}
+            {/* SEO & FAQ Section */}
             <div className="bg-slate-100/70 rounded-2xl p-6 sm:p-8 space-y-4">
               <div className="flex items-center space-x-2 text-slate-900 font-bold text-base">
                 <HelpCircle className="w-5 h-5 text-emerald-600" />
@@ -193,14 +356,14 @@ export default function Home() {
                 <div className="bg-white p-4 rounded-xl border border-slate-200">
                   <h4 className="font-bold text-slate-900 mb-1">Adakah format surat ini diterima jabatan kerajaan dan majikan?</h4>
                   <p className="text-slate-600">
-                    Ya. Susun atur mematuhi panduan penulisan surat rasmi Malaysia dengan kedudukan alamat, nombor rujukan, tarikh, tajuk huruf besar bergaris, dan penutup "Sekian, terima kasih".
+                    Ya. Susun atur mematuhi panduan penulisan surat rasmi Malaysia dengan kedudukan alamat, nombor rujukan, tarikh, tajuk huruf besar bergaris, dan penutup &quot;Sekian, terima kasih&quot;.
                   </p>
                 </div>
 
                 <div className="bg-white p-4 rounded-xl border border-slate-200">
                   <h4 className="font-bold text-slate-900 mb-1">Adakah data peribadi saya disimpan?</h4>
                   <p className="text-slate-600">
-                    Privasi anda adalah keutamaan kami (PDPA). Teks surat dijana secara terus dan anda mempunyai kawalan penuh untuk menyunting maklumat sebelum memuat turun.
+                    Privasi anda adalah keutamaan kami (PDPA). Rekod sejarah disimpan dalam pelayar peranti anda sendiri dan boleh dipadam bila-bila masa.
                   </p>
                 </div>
               </div>
@@ -211,6 +374,7 @@ export default function Home() {
         {step === 'form' && selectedTemplate && (
           <LetterForm
             template={selectedTemplate}
+            user={user}
             onBack={handleBackToSelector}
             onSubmit={handleFormSubmit}
             isLoading={isLoading}
@@ -245,10 +409,22 @@ export default function Home() {
         </div>
       </footer>
 
-      {/* Pricing Modal */}
+      {/* Modals & PWA Banner */}
       <PricingModal
         isOpen={isPricingOpen}
         onClose={() => setIsPricingOpen(false)}
+        user={user}
+      />
+
+      <GoogleLoginModal
+        isOpen={isLoginOpen}
+        onClose={() => setIsLoginOpen(false)}
+        onSuccess={handleLoginSuccess}
+      />
+
+      <PwaInstallBanner
+        onInstallAvailabilityChange={setCanInstallPwa}
+        externalTriggerCount={pwaTriggerCount}
       />
     </>
   );
