@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isSupabaseConfigured, supabaseFetch } from '@/lib/supabase';
 
 export async function POST(req: Request) {
   try {
@@ -40,10 +41,24 @@ export async function POST(req: Request) {
     const user = {
       sub: payload.sub as string,
       name: (payload.name as string) || payload.email.split('@')[0],
-      email: payload.email as string,
+      email: (payload.email as string).toLowerCase(),
       picture: (payload.picture as string) || undefined,
       emailVerified: true,
     };
+
+    if (isSupabaseConfigured()) {
+      await supabaseFetch('users?on_conflict=email', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify({
+          google_sub: user.sub,
+          email: user.email,
+          name: user.name,
+          picture: user.picture || null,
+          updated_at: new Date().toISOString(),
+        }),
+      }).catch((e) => console.warn('Supabase user sync skipped:', e));
+    }
 
     const res = NextResponse.json({ success: true, user });
     res.cookies.set('penadigital_user', JSON.stringify(user), {

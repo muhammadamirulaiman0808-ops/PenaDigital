@@ -1,0 +1,68 @@
+import { NextResponse } from 'next/server';
+import { isSupabaseConfigured, supabaseFetch } from '@/lib/supabase';
+
+/**
+ * ToyyibPay Server-to-Server Callback Webhook.
+ * ToyyibPay sends form-urlencoded fields: refno, status, reason, billcode, order_id, amount, etc.
+ * status = "1" means Payment Successful.
+ */
+export async function POST(req: Request) {
+  try {
+    const contentType = req.headers.get('content-type') || '';
+    let payload: Record<string, string> = {};
+
+    if (contentType.includes('application/x-www-form-urlencoded')) {
+      const formData = await req.formData();
+      formData.forEach((value, key) => {
+        payload[key] = String(value);
+      });
+    } else {
+      payload = await req.json().catch(() => ({}));
+    }
+
+    const status = payload.status || '';
+    const billCode = payload.billcode || '';
+    const refNo = payload.refno || '';
+    const orderId = payload.order_id || '';
+    const amountStr = payload.amount || '0';
+    const amountSen = Math.round(parseFloat(amountStr) * 100) || 0;
+
+    console.log('ToyyibPay Callback received:', { status, billCode, refNo, orderId, amountStr });
+
+    if (isSupabaseConfigured()) {
+      await supabaseFetch('payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          bill_code: billCode,
+          ref_no: refNo,
+          order_id: orderId,
+          status,
+          amount_sen: amountSen,
+          payer_email: payload.email || null,
+          raw_payload: payload,
+        }),
+      });
+
+      // Upgrade user to Pro if payment succeeded (RM10.00 or higher) and email is provided
+      if (status === '1' && payload.email && amountSen >= 1000) {
+        const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+        await supabaseFetch(
+          `users?email=eq.${encodeURIComponent(payload.email.trim().toLowerCase())}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({
+              plan: 'pro',
+              pro_expires_at: expiresAt,
+              updated_at: new Date().toISOString(),
+            }),
+          }
+        );
+      }
+    }
+
+    return NextResponse.json({ received: true, status });
+  } catch (err) {
+    console.error('ToyyibPay callback error:', err);
+    return NextResponse.json({ received: false }, { status: 500 });
+  }
+}

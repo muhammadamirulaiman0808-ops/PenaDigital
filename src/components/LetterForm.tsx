@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { LetterTemplate, LetterFormData, LetterTone } from '@/types/letter';
+import { LetterTemplate, LetterFormData, LetterTone, LetterLanguage } from '@/types/letter';
 import { GoogleUser } from '@/types/auth';
 import {
   validatePersonName,
@@ -99,6 +99,7 @@ export const LetterForm: React.FC<LetterFormProps> = ({
 }) => {
   const [formData, setFormData] = useState<LetterFormData>({
     templateId: template.id,
+    language: 'ms',
     senderName: user?.name || '',
     senderPhone: '',
     senderEmail: user?.email || '',
@@ -514,6 +515,32 @@ export const LetterForm: React.FC<LetterFormProps> = ({
               )}
             </div>
           ))}
+
+          {/* Bahasa Surat (Dwi-Bahasa) */}
+          <div className="pt-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Bahasa Surat (Dwi-Bahasa):
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { id: 'ms', label: '🇲🇾 Bahasa Melayu (Standard JPA)' },
+                { id: 'en', label: '🇬🇧 English (Formal / Business)' },
+              ].map((lang) => (
+                <button
+                  key={lang.id}
+                  type="button"
+                  onClick={() => setFormData({ ...formData, language: lang.id as LetterLanguage })}
+                  className={`px-3 py-2 text-xs rounded-lg border font-medium transition-all text-center ${
+                    (formData.language || 'ms') === lang.id
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-800 font-bold ring-1 ring-emerald-500'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {lang.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* Nada Surat */}
           <div className="pt-2">

@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     }
 
     const template = LETTER_TEMPLATES.find((t) => t.id === data.templateId);
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
 
     // IF NO API KEY IS CONFIGURED: Return instant high-quality local rule-based generation
     if (!apiKey) {
@@ -24,21 +24,28 @@ export async function POST(req: Request) {
       });
     }
 
-    // AI PROMPT CONSTRUCTION (Mengikut panduan Kualiti AI Malaysia)
-    const prompt = `Anda adalah pakar penulisan surat rasmi Bahasa Melayu mengikut standard Jabatan Perkhidmatan Awam (JPA) dan korporat Malaysia.
-Tulis perenggan-perenggan isi kandungan bagi surat rasmi berikut.
+    const lang = data.language === 'en' ? 'en' : 'ms';
+    const langInstruction =
+      lang === 'en'
+        ? `Write the letter body paragraphs in professional, polite FORMAL ENGLISH suitable for corporate/government correspondence in Malaysia and internationally.`
+        : `Tulis isi surat dalam BAHASA MELAYU BAKU mengikut piawaian Jabatan Perkhidmatan Awam (JPA) dan korporat Malaysia.`;
+
+    // AI PROMPT CONSTRUCTION
+    const prompt = `Anda adalah pakar penulisan surat rasmi antarabangsa dan Malaysia.
+${langInstruction}
 
 PANDUAN KETAT:
-1. Format Surat Rasmi Malaysia:
-   - Perenggan pertama (1) TIDAK BERNOMBOR dan ringkas menyatakan tujuan surat dengan jelas.
-   - Perenggan kedua (2) dan seterusnya DIBERIKAN NOMBOR (cth: "2.   ...", "3.   ...").
-   - Bahasa Melayu baku, tatabahasa tinggi, sopan, bernada ${data.tone === 'sangat_formal' ? 'sangat formal, tegas dan tertib' : data.tone === 'ringkas' ? 'ringkas dan terus kepada maksud' : 'rasmi dan sopan'}.
+1. Struktur Perenggan:
+   - Perenggan pertama (1) ringkas menyatakan tujuan surat dengan jelas.
+   - Perenggan kedua (2) dan seterusnya menghuraikan sebab/butiran dan harapan.
+   - JANGAN letakkan nombor ("2.", "3.") di hadapan teks perenggan kerana sistem akan menambah nombor perenggan secara automatik.
+   - Nada surat: ${data.tone === 'sangat_formal' ? 'sangat formal, tegas dan tertib' : data.tone === 'ringkas' ? 'ringkas dan terus kepada maksud' : 'rasmi dan sopan'}.
 2. Larangan Reka Fakta (Anti-Hallucination):
    - JANGAN reka nombor kad pengenalan, nombor akaun, atau fakta baharu yang tidak dibekalkan oleh pengguna.
-   - Jika maklumat kritikal tiada, gunakan penanda [ISI DI SINI].
+   - Jika maklumat kritikal tiada, gunakan penanda [ISI DI SINI] / [FILL HERE].
 3. Format Output:
-   - Kembalikan HANYA senarai perenggan dalam format JSON array of strings: ["perenggan 1", "perenggan 2", "perenggan 3"].
-   - Jangan sertakan kepala surat (alamat/tarikh) dalam array ini kerana sistem telah menguruskannya secara berasingan.
+   - Kembalikan HANYA JSON sah dengan kunci "paragraphs" mengandungi array 3-4 perenggan: ["perenggan 1", "perenggan 2", "perenggan 3"].
+   - Jangan sertakan kepala surat (alamat/tarikh/tajuk/penutup) dalam array ini kerana sistem telah menguruskannya secara berasingan.
 
 MAKLUMAT PENGGUNA:
 - Jenis Surat: ${template?.name || 'Surat Rasmi'}
@@ -51,39 +58,52 @@ MAKLUMAT PENGGUNA:
 KEMBALIKAN HANYA JSON VALID BERBENTUK:
 {
   "paragraphs": [
-    "Perenggan 1 (tanpa nombor)...",
-    "Perenggan 2 (huraian terperinci)...",
-    "Perenggan 3 (harapan/tindakan seterusnya)..."
+    "Perenggan 1...",
+    "Perenggan 2...",
+    "Perenggan 3..."
   ]
 }`;
 
-    // Call Gemini API
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.2,
-            responseMimeType: 'application/json',
-          },
-        }),
-      }
-    );
+    // Call Gemini API (try active models in order)
+    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    let result: any = null;
+    let lastErrorDetail = '';
 
-    if (!response.ok) {
-      console.warn('Gemini API call failed, falling back to local formatter', await response.text());
+    for (const model of models) {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.2,
+              responseMimeType: 'application/json',
+            },
+          }),
+        }
+      );
+
+      if (response.ok) {
+        result = await response.json();
+        break;
+      }
+
+      const errText = await response.text();
+      lastErrorDetail = `${model} (${response.status})`;
+      console.warn(`Gemini API failed for ${model}:`, response.status, errText);
+    }
+
+    if (!result) {
       const fallback = formatMalaysianLetter(data);
       return NextResponse.json({
         letter: fallback,
         isMock: true,
-        message: 'API AI menghadapi gangguan sementara. Menggunakan templat standard.',
+        message: `API AI tidak dapat dicapai (${lastErrorDetail}). Menggunakan templat standard.`,
       });
     }
 
-    const result = await response.json();
     const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
     let paragraphs: string[] = [];
 

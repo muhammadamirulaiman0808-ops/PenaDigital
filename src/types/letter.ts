@@ -1,5 +1,7 @@
 export type LetterTone = 'formal' | 'sangat_formal' | 'ringkas';
 
+export type LetterLanguage = 'ms' | 'en';
+
 export type LetterCategory = 'kerja' | 'pelajar' | 'aduan_rayuan' | 'perniagaan' | 'komuniti';
 
 export interface LetterTemplate {
@@ -23,20 +25,21 @@ export interface LetterTemplate {
 
 export interface LetterFormData {
   templateId: string;
+  language?: LetterLanguage;
   senderName: string;
   senderPhone: string;
   senderEmail?: string;
   senderAddress: string;
-  
+
   recipientTitle: string;
   recipientCompany: string;
   recipientAddress: string;
   salutation: string;
-  
+
   letterDate: string;
   refNo?: string;
   tone: LetterTone;
-  
+
   subject: string;
   specificData: Record<string, string>;
   additionalNotes?: string;

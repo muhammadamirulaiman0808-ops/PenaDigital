@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { Header } from '@/components/Header';
 import { TemplateSelector } from '@/components/TemplateSelector';
 import { LetterForm } from '@/components/LetterForm';
@@ -8,10 +9,23 @@ import { LetterPreview } from '@/components/LetterPreview';
 import { PricingModal } from '@/components/PricingModal';
 import { GoogleLoginModal } from '@/components/GoogleLoginModal';
 import { PwaInstallBanner } from '@/components/PwaInstallBanner';
+import { LanguageSuite } from '@/components/LanguageSuite';
 import { LetterTemplate, LetterFormData, GeneratedLetter } from '@/types/letter';
 import { GoogleUser } from '@/types/auth';
 import { formatMalaysianLetter } from '@/lib/letterFormatter';
-import { CheckCircle, ShieldCheck, Clock, FileDown, HelpCircle, History, Trash2, ArrowRight } from 'lucide-react';
+import {
+  CheckCircle,
+  ShieldCheck,
+  Clock,
+  FileDown,
+  HelpCircle,
+  History,
+  Trash2,
+  ArrowRight,
+  FileText,
+  Languages,
+  Mic,
+} from 'lucide-react';
 
 interface SavedLetterItem {
   id: string;
@@ -22,6 +36,7 @@ interface SavedLetterItem {
 }
 
 export default function Home() {
+  const [activeTool, setActiveTool] = useState<'surat' | 'dialect' | 'audio'>('surat');
   const [selectedTemplate, setSelectedTemplate] = useState<LetterTemplate | null>(null);
   const [step, setStep] = useState<'selector' | 'form' | 'preview'>('selector');
   const [formData, setFormData] = useState<LetterFormData | null>(null);
@@ -71,9 +86,28 @@ export default function Home() {
     }
   }, []);
 
-  const handleLoginSuccess = (loggedInUser: GoogleUser) => {
+  const handleLoginSuccess = async (loggedInUser: GoogleUser) => {
     setUser(loggedInUser);
     localStorage.setItem('penadigital_user', JSON.stringify(loggedInUser));
+
+    // Fetch saved letters from Supabase if configured
+    try {
+      const res = await fetch(`/api/letters?email=${encodeURIComponent(loggedInUser.email)}`);
+      const data = await res.json();
+      if (data.enabled && Array.isArray(data.letters) && data.letters.length > 0) {
+        const mapped: SavedLetterItem[] = data.letters.map((row: any) => ({
+          id: row.id,
+          title: row.subject,
+          date: row.letter_date,
+          letter: row.letter_json,
+          formData: row.form_json,
+        }));
+        setRecentLetters(mapped);
+        localStorage.setItem('penadigital_history', JSON.stringify(mapped.slice(0, 5)));
+      }
+    } catch {
+      // Fallback gracefully to localStorage
+    }
   };
 
   const handleLogout = async () => {
@@ -93,11 +127,31 @@ export default function Home() {
     const updated = [newItem, ...recentLetters].slice(0, 5);
     setRecentLetters(updated);
     localStorage.setItem('penadigital_history', JSON.stringify(updated));
+
+    if (user?.email) {
+      fetch('/api/letters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userEmail: user.email,
+          templateId: data.templateId,
+          subject: letter.subject,
+          letterDate: letter.dateAndRef.date,
+          letter,
+          formData: data,
+        }),
+      }).catch(() => {});
+    }
   };
 
   const handleClearHistory = () => {
     setRecentLetters([]);
     localStorage.removeItem('penadigital_history');
+    if (user?.email) {
+      fetch(`/api/letters?email=${encodeURIComponent(user.email)}`, {
+        method: 'DELETE',
+      }).catch(() => {});
+    }
   };
 
   const handleOpenRecent = (item: SavedLetterItem) => {
@@ -189,7 +243,35 @@ export default function Home() {
       />
 
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 w-full">
-        {/* 3-Step Interactive Progress Stepper */}
+        {/* Top Module Switcher (Fasa 1, 2, 3) */}
+        <div className="flex justify-center mb-6 no-print">
+          <div className="inline-flex flex-wrap justify-center gap-1 p-1.5 bg-white border border-slate-200 rounded-2xl shadow-sm">
+            {[
+              { id: 'surat', label: 'Penjana Surat Rasmi', icon: <FileText className="w-4 h-4" /> },
+              { id: 'dialect', label: 'Penterjemah Dialek', icon: <Languages className="w-4 h-4" /> },
+              { id: 'audio', label: 'Transkripsi Audio', icon: <Mic className="w-4 h-4" /> },
+            ].map((tab) => {
+              const active = activeTool === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTool(tab.id as 'surat' | 'dialect' | 'audio')}
+                  className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                    active
+                      ? 'bg-emerald-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 3-Step Interactive Progress Stepper (Surat mode only) */}
+        {activeTool === 'surat' && (
         <div className="max-w-xl mx-auto mb-8 no-print">
           <div className="flex items-center justify-between text-xs font-semibold">
             {[
@@ -237,6 +319,7 @@ export default function Home() {
             })}
           </div>
         </div>
+        )}
 
         {paymentSuccess && (
           <div className="mb-6 bg-emerald-500 text-white p-4 rounded-xl shadow-lg flex items-center justify-between animate-fade-in no-print">
@@ -258,7 +341,11 @@ export default function Home() {
           </div>
         )}
 
-        {step === 'selector' && (
+        {activeTool !== 'surat' && (
+          <LanguageSuite mode={activeTool} />
+        )}
+
+        {activeTool === 'surat' && step === 'selector' && (
           <div className="space-y-12">
             {/* Recent Letters History */}
             {recentLetters.length > 0 && (
@@ -371,7 +458,7 @@ export default function Home() {
           </div>
         )}
 
-        {step === 'form' && selectedTemplate && (
+        {activeTool === 'surat' && step === 'form' && selectedTemplate && (
           <LetterForm
             template={selectedTemplate}
             user={user}
@@ -381,7 +468,7 @@ export default function Home() {
           />
         )}
 
-        {step === 'preview' && generatedLetter && formData && (
+        {activeTool === 'surat' && step === 'preview' && generatedLetter && formData && (
           <LetterPreview
             letter={generatedLetter}
             formData={formData}
@@ -400,9 +487,9 @@ export default function Home() {
             © {new Date().getFullYear()} <strong>PenaDigital AI</strong>. Hak Cipta Terpelihara (Malaysia).
           </div>
           <div className="flex items-center space-x-4">
-            <span className="hover:underline cursor-pointer">Syarat Perkhidmatan</span>
+            <Link href="/terma" className="hover:underline">Syarat Perkhidmatan</Link>
             <span>•</span>
-            <span className="hover:underline cursor-pointer">Dasar Privasi (PDPA)</span>
+            <Link href="/privasi" className="hover:underline">Dasar Privasi (PDPA)</Link>
             <span>•</span>
             <span className="hover:underline cursor-pointer" onClick={() => setIsPricingOpen(true)}>Harga & Pakej</span>
           </div>
