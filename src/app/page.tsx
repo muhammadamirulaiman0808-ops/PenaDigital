@@ -45,6 +45,9 @@ export default function Home() {
   const [generationMessage, setGenerationMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [freeLettersUsed, setFreeLettersUsed] = useState(0);
+  const [isPro, setIsPro] = useState(false);
+  const [proExpiresAt, setProExpiresAt] = useState<string | null>(null);
+  const [paidCredits, setPaidCredits] = useState(0);
   const [isPricingOpen, setIsPricingOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [user, setUser] = useState<GoogleUser | null>(null);
@@ -59,10 +62,32 @@ export default function Home() {
       setFreeLettersUsed(parseInt(savedQuota, 10) || 0);
     }
 
+    const savedPro = localStorage.getItem('penadigital_pro');
+    if (savedPro) {
+      try {
+        const parsedPro = JSON.parse(savedPro);
+        if (parsedPro?.active && (!parsedPro.expiresAt || new Date(parsedPro.expiresAt) > new Date())) {
+          setIsPro(true);
+          setProExpiresAt(parsedPro.expiresAt || null);
+        } else {
+          localStorage.removeItem('penadigital_pro');
+        }
+      } catch {
+        localStorage.removeItem('penadigital_pro');
+      }
+    }
+
+    const savedCredits = localStorage.getItem('penadigital_credits');
+    if (savedCredits) {
+      setPaidCredits(parseInt(savedCredits, 10) || 0);
+    }
+
     const savedUser = localStorage.getItem('penadigital_user');
+    let parsedUser: GoogleUser | null = null;
     if (savedUser) {
       try {
-        setUser(JSON.parse(savedUser));
+        parsedUser = JSON.parse(savedUser);
+        setUser(parsedUser);
       } catch {
         localStorage.removeItem('penadigital_user');
       }
@@ -79,10 +104,41 @@ export default function Home() {
 
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
-      if (urlParams.get('payment') === 'success') {
+      const paymentParam = urlParams.get('payment');
+      const planParam = urlParams.get('plan');
+      const statusId = urlParams.get('status_id'); // ToyyibPay: 1 = success, 3 = failed
+
+      if (paymentParam === 'success' && statusId !== '3') {
         setPaymentSuccess(true);
-        localStorage.setItem('surat_ai_quota', '0');
+        if (planParam === 'pay_per_surat') {
+          const nextCredits = (parseInt(localStorage.getItem('penadigital_credits') || '0', 10) || 0) + 1;
+          setPaidCredits(nextCredits);
+          localStorage.setItem('penadigital_credits', nextCredits.toString());
+        } else {
+          const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+          setIsPro(true);
+          setProExpiresAt(expiresAt);
+          localStorage.setItem('penadigital_pro', JSON.stringify({ active: true, expiresAt }));
+        }
+        // Clean URL so refreshing doesn't re-trigger
+        window.history.replaceState({}, '', window.location.pathname);
       }
+    }
+
+    if (parsedUser?.email) {
+      fetch(`/api/user-status?email=${encodeURIComponent(parsedUser.email)}`)
+        .then((r) => r.json())
+        .then((statusData) => {
+          if (statusData?.enabled && statusData.isPro) {
+            setIsPro(true);
+            setProExpiresAt(statusData.proExpiresAt || null);
+            localStorage.setItem(
+              'penadigital_pro',
+              JSON.stringify({ active: true, expiresAt: statusData.proExpiresAt || null })
+            );
+          }
+        })
+        .catch(() => {});
     }
   }, []);
 
@@ -171,7 +227,25 @@ export default function Home() {
     setStep('selector');
   };
 
+  const consumeQuotaOrCredit = () => {
+    if (isPro) return;
+    if (paidCredits > 0) {
+      const next = paidCredits - 1;
+      setPaidCredits(next);
+      localStorage.setItem('penadigital_credits', next.toString());
+      return;
+    }
+    const updatedQuota = freeLettersUsed + 1;
+    setFreeLettersUsed(updatedQuota);
+    localStorage.setItem('surat_ai_quota', updatedQuota.toString());
+  };
+
   const handleFormSubmit = async (data: LetterFormData) => {
+    if (!isPro && paidCredits <= 0 && freeLettersUsed >= 3) {
+      setIsPricingOpen(true);
+      return;
+    }
+
     setFormData(data);
     setIsLoading(true);
 
@@ -190,10 +264,7 @@ export default function Home() {
         setGenerationMessage(result.message || '');
         saveToHistory(result.letter, data);
         setStep('preview');
-
-        const updatedQuota = freeLettersUsed + 1;
-        setFreeLettersUsed(updatedQuota);
-        localStorage.setItem('surat_ai_quota', updatedQuota.toString());
+        consumeQuotaOrCredit();
       } else {
         const fallback = formatMalaysianLetter(data);
         setGeneratedLetter(fallback);
@@ -201,6 +272,7 @@ export default function Home() {
         setGenerationMessage('Dijana menggunakan enjin templat standard.');
         saveToHistory(fallback, data);
         setStep('preview');
+        consumeQuotaOrCredit();
       }
     } catch (err) {
       console.error('API Error:', err);
@@ -210,6 +282,7 @@ export default function Home() {
       setGenerationMessage('Menjana secara mod templat tempatan.');
       saveToHistory(fallback, data);
       setStep('preview');
+      consumeQuotaOrCredit();
     } finally {
       setIsLoading(false);
     }
@@ -234,6 +307,8 @@ export default function Home() {
       <Header
         freeLettersUsed={freeLettersUsed}
         maxFreeLetters={3}
+        isPro={isPro}
+        paidCredits={paidCredits}
         onOpenPricing={() => setIsPricingOpen(true)}
         user={user}
         onOpenLogin={() => setIsLoginOpen(true)}
@@ -501,6 +576,9 @@ export default function Home() {
         isOpen={isPricingOpen}
         onClose={() => setIsPricingOpen(false)}
         user={user}
+        isPro={isPro}
+        proExpiresAt={proExpiresAt}
+        paidCredits={paidCredits}
       />
 
       <GoogleLoginModal

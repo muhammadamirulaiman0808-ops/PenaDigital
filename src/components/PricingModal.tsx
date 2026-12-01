@@ -9,9 +9,19 @@ interface PricingModalProps {
   isOpen: boolean;
   onClose: () => void;
   user?: GoogleUser | null;
+  isPro?: boolean;
+  proExpiresAt?: string | null;
+  paidCredits?: number;
 }
 
-export const PricingModal: React.FC<PricingModalProps> = ({ isOpen, onClose, user }) => {
+export const PricingModal: React.FC<PricingModalProps> = ({
+  isOpen,
+  onClose,
+  user,
+  isPro = false,
+  proExpiresAt = null,
+  paidCredits = 0,
+}) => {
   const [selectedPlan, setSelectedPlan] = useState<'pay_per_surat' | 'pro' | null>(null);
   const [payerName, setPayerName] = useState(user?.name || '');
   const [payerEmail, setPayerEmail] = useState(user?.email || '');
@@ -96,8 +106,28 @@ export const PricingModal: React.FC<PricingModalProps> = ({ isOpen, onClose, use
             Pilih Pelan PenaDigital AI Anda
           </h2>
           <p className="text-sm text-slate-600 mt-1 max-w-lg mx-auto">
-            Disokong pembayaran perbankan atas talian FPX Malaysia (Maybank, CIMB, Bank Islam, RHB, dll.).
+            Bayaran sekali sahaja melalui FPX ToyyibPay — tiada potongan automatik (*auto-debit*) bulanan.
           </p>
+
+          {isPro && (
+            <div className="mt-4 inline-flex flex-col sm:flex-row items-center gap-2 px-4 py-2.5 bg-emerald-50 border border-emerald-300 rounded-xl text-xs text-emerald-900">
+              <span className="font-bold flex items-center gap-1.5">
+                <Crown className="w-4 h-4 text-amber-500" />
+                Status Anda: PRO AKTIF (Tanpa Had)
+              </span>
+              {proExpiresAt && (
+                <span className="text-emerald-700">
+                  · Sah sehingga {new Date(proExpiresAt).toLocaleDateString('ms-MY', { day: 'numeric', month: 'short', year: 'numeric' })}
+                </span>
+              )}
+            </div>
+          )}
+
+          {!isPro && paidCredits > 0 && (
+            <div className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 font-semibold">
+              Baki Kredit Berbayar Anda: {paidCredits} surat
+            </div>
+          )}
         </div>
 
         {/* If a plan is selected: Show Checkout Form */}

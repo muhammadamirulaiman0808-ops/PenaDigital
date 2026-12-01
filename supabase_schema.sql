@@ -38,3 +38,9 @@ CREATE TABLE IF NOT EXISTS public.payments (
   raw_payload JSONB,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Aktifkan Row Level Security (RLS) untuk lindungi data PDPA
+-- Akses hanya dibenarkan melalui backend server menggunakan service_role key
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.letters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
