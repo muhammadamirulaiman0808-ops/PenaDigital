@@ -27,6 +27,7 @@ import {
 interface LetterFormProps {
   template: LetterTemplate;
   user: GoogleUser | null;
+  initialData?: LetterFormData | null;
   onBack: () => void;
   onSubmit: (formData: LetterFormData) => void;
   isLoading: boolean;
@@ -93,31 +94,37 @@ const getInputBorderClass = (touched: boolean, feedback: FieldFeedback) => {
 export const LetterForm: React.FC<LetterFormProps> = ({
   template,
   user,
+  initialData = null,
   onBack,
   onSubmit,
   isLoading,
 }) => {
-  const [formData, setFormData] = useState<LetterFormData>({
-    templateId: template.id,
-    language: 'ms',
-    senderName: user?.name || '',
-    senderPhone: '',
-    senderEmail: user?.email || '',
-    senderAddress: '',
-    recipientTitle: '',
-    recipientCompany: '',
-    recipientAddress: '',
-    salutation: template.defaultSalutation,
-    letterDate: new Date().toLocaleDateString('ms-MY', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    }),
-    refNo: '',
-    tone: 'formal',
-    subject: template.defaultSubject,
-    specificData: {},
-    additionalNotes: '',
+  const [formData, setFormData] = useState<LetterFormData>(() => {
+    if (initialData && initialData.templateId === template.id) {
+      return initialData;
+    }
+    return {
+      templateId: template.id,
+      language: 'ms',
+      senderName: user?.name || '',
+      senderPhone: '',
+      senderEmail: user?.email || '',
+      senderAddress: '',
+      recipientTitle: '',
+      recipientCompany: '',
+      recipientAddress: '',
+      salutation: template.defaultSalutation,
+      letterDate: new Date().toLocaleDateString('ms-MY', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }),
+      refNo: '',
+      tone: 'formal',
+      subject: template.defaultSubject,
+      specificData: {},
+      additionalNotes: '',
+    };
   });
 
   const [touched, setTouched] = useState<Record<string, boolean>>({});

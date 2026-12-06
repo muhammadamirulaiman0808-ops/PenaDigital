@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Check, Crown, Loader2, CreditCard, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { GoogleUser } from '@/types/auth';
 import { validateEmail, validateMalaysianPhone } from '@/lib/validation';
+import { UiLang, UI_TEXT } from '@/lib/i18n';
 
 interface PricingModalProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ interface PricingModalProps {
   isPro?: boolean;
   proExpiresAt?: string | null;
   paidCredits?: number;
+  uiLang?: UiLang;
 }
 
 export const PricingModal: React.FC<PricingModalProps> = ({
@@ -21,7 +23,9 @@ export const PricingModal: React.FC<PricingModalProps> = ({
   isPro = false,
   proExpiresAt = null,
   paidCredits = 0,
+  uiLang = 'ms',
 }) => {
+  const t = UI_TEXT[uiLang];
   const [selectedPlan, setSelectedPlan] = useState<'pay_per_surat' | 'pro' | null>(null);
   const [payerName, setPayerName] = useState(user?.name || '');
   const [payerEmail, setPayerEmail] = useState(user?.email || '');
@@ -100,13 +104,13 @@ export const PricingModal: React.FC<PricingModalProps> = ({
           </button>
 
           <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-            Pelan & Bayaran Selamat FPX
+            {t.pricingBadge}
           </span>
           <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-3">
-            Pilih Pelan PenaDigital AI Anda
+            {t.pricingTitle}
           </h2>
           <p className="text-sm text-slate-600 mt-1 max-w-lg mx-auto">
-            Bayaran sekali sahaja melalui FPX ToyyibPay — tiada potongan automatik (*auto-debit*) bulanan.
+            {t.pricingSub}
           </p>
 
           {isPro && (
@@ -130,13 +134,62 @@ export const PricingModal: React.FC<PricingModalProps> = ({
           )}
         </div>
 
-        {/* If a plan is selected: Show Checkout Form */}
-        {selectedPlan ? (
+        {/* If user is already Pro: Show Active Pro Pass only */}
+        {isPro && !selectedPlan ? (
+          <div className="p-6 sm:p-8 max-w-lg mx-auto">
+            <div className="rounded-2xl p-6 border-2 border-emerald-500 bg-gradient-to-b from-emerald-50/70 to-white shadow-lg space-y-5 text-center">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <Crown className="w-8 h-8 text-amber-500" />
+              </div>
+
+              <div className="space-y-1">
+                <span className="inline-block text-[11px] font-black uppercase tracking-wider px-3 py-0.5 rounded-full bg-emerald-600 text-white">
+                  PAS PRO 30 HARI AKTIF
+                </span>
+                <h3 className="text-xl font-black text-slate-900 pt-1">
+                  Anda Sedang Menggunakan Versi Pro
+                </h3>
+                {proExpiresAt && (
+                  <p className="text-xs font-semibold text-emerald-700">
+                    Sah sehingga{' '}
+                    {new Date(proExpiresAt).toLocaleDateString('ms-MY', {
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric',
+                    })}
+                  </p>
+                )}
+              </div>
+
+              <ul className="space-y-2.5 text-xs text-slate-700 text-left bg-white p-4 rounded-xl border border-emerald-100">
+                <li className="flex items-center space-x-2">
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span><strong>Tanpa had</strong> Penjana Surat Rasmi, Penterjemah Dialek &amp; Transkripsi Audio</span>
+                </li>
+                <li className="flex items-center space-x-2">
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Muat turun Word (.docx) &amp; cetak PDF tanpa watermark</span>
+                </li>
+                <li className="flex items-center space-x-2">
+                  <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Tiada auto-debit — tidak akan tolak duit bulan depan</span>
+                </li>
+              </ul>
+
+              <button
+                onClick={onClose}
+                className="w-full py-3 px-4 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-md"
+              >
+                Tutup &amp; Terus Guna
+              </button>
+            </div>
+          </div>
+        ) : selectedPlan ? (
           <form onSubmit={handleCheckout} className="p-6 sm:p-8 max-w-md mx-auto space-y-4">
             <div className="text-center pb-2">
               <span className="text-xs font-semibold text-slate-500 uppercase">Pelan Dipilih:</span>
               <h3 className="text-lg font-extrabold text-slate-900">
-                {selectedPlan === 'pay_per_surat' ? 'Pay-Per-Surat (RM 2.00)' : 'PenaDigital Pro Bulanan (RM 10.00)'}
+                {selectedPlan === 'pay_per_surat' ? 'Pay-Per-Surat / Guna (RM 2.00)' : 'Pas Pro 30 Hari · Tiada Auto-Debit (RM 10.00)'}
               </h3>
             </div>
 
@@ -253,11 +306,11 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 <ul className="mt-5 space-y-2.5 text-xs text-slate-700">
                   <li className="flex items-center space-x-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>3 surat sebulan percuma</span>
+                    <span>3 penggunaan percuma (Surat, Dialek &amp; Audio)</span>
                   </li>
                   <li className="flex items-center space-x-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Akses semua 10 templat asas</span>
+                    <span>Akses semua 10 templat surat asas</span>
                   </li>
                   <li className="flex items-center space-x-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -267,10 +320,10 @@ export const PricingModal: React.FC<PricingModalProps> = ({
               </div>
 
               <button
-                onClick={onClose}
-                className="mt-6 w-full py-2.5 px-4 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 bg-white hover:bg-slate-100 transition-colors"
+                disabled
+                className="mt-6 w-full py-2.5 px-4 text-xs font-semibold rounded-lg border border-slate-200 text-slate-500 bg-slate-100 cursor-default"
               >
-                Guna Sekarang (Percuma)
+                Pelan Semasa (Sedang Digunakan)
               </button>
             </div>
 
@@ -328,19 +381,19 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                   <Crown className="w-3.5 h-3.5 text-amber-500" />
                   <span>Akses Penuh</span>
                 </div>
-                <h3 className="text-xl font-bold text-slate-900">Pro Bulanan</h3>
+                <h3 className="text-xl font-bold text-slate-900">{t.proCardTitle}</h3>
                 <div className="mt-3 flex items-baseline">
                   <span className="text-3xl font-black text-slate-900">RM10.00</span>
-                  <span className="text-xs text-slate-500 ml-1">/ bulan</span>
+                  <span className="text-xs text-slate-500 ml-1">/ 30 hari (sekali bayar)</span>
                 </div>
                 <p className="text-xs text-slate-600 mt-2">
-                  Untuk peniaga kecil, setiausaha persatuan, dan pencari kerja.
+                  {t.proCardDesc}
                 </p>
 
                 <ul className="mt-5 space-y-2.5 text-xs text-slate-700">
                   <li className="flex items-center space-x-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span><strong>Surat tanpa had</strong> (penggunaan wajar)</span>
+                    <span><strong>Tanpa had</strong> Surat Rasmi, Dialek &amp; Transkripsi Audio</span>
                   </li>
                   <li className="flex items-center space-x-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -348,11 +401,11 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                   </li>
                   <li className="flex items-center space-x-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Eksport tanpa had Word (.docx) & PDF</span>
+                    <span>Eksport tanpa had Word (.docx) &amp; PDF</span>
                   </li>
                   <li className="flex items-center space-x-2">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Sokongan keutamaan</span>
+                    <span><strong>Tiada auto-debit</strong> (tidak tolak duit bulan depan)</span>
                   </li>
                 </ul>
               </div>
@@ -361,7 +414,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 onClick={() => setSelectedPlan('pro')}
                 className="mt-6 w-full py-2.5 px-4 text-xs font-bold rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white transition-all shadow-md"
               >
-                Langgan Pro RM10.00 (FPX)
+                Aktifkan Pas Pro RM10 (FPX)
               </button>
             </div>
           </div>

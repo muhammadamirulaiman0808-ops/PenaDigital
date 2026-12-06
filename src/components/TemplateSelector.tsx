@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { LETTER_TEMPLATES, LETTER_CATEGORIES } from '@/lib/templates';
-import { LetterTemplate, LetterCategory } from '@/types/letter';
+import { LetterTemplate } from '@/types/letter';
+import { UiLang, UI_TEXT } from '@/lib/i18n';
 import { 
   Briefcase, 
   GraduationCap, 
@@ -17,6 +18,7 @@ import {
 interface TemplateSelectorProps {
   selectedTemplateId: string;
   onSelectTemplate: (template: LetterTemplate) => void;
+  uiLang?: UiLang;
 }
 
 const iconMap: Record<string, React.ReactNode> = {
@@ -30,7 +32,9 @@ const iconMap: Record<string, React.ReactNode> = {
 export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
   selectedTemplateId,
   onSelectTemplate,
+  uiLang = 'ms',
 }) => {
+  const t = UI_TEXT[uiLang];
   const [activeCategory, setActiveCategory] = useState<string>('semua');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -48,13 +52,13 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
       <div className="text-center max-w-2xl mx-auto space-y-2">
         <div className="inline-flex items-center space-x-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full text-xs font-semibold">
           <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Format Rasmi Terkini 2026</span>
+          <span>{t.selectorBadge}</span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Pilih Templat Surat Rasmi Anda
+          {t.selectorTitle}
         </h1>
         <p className="text-slate-600 text-sm">
-          Isi beberapa butiran penting dalam 30 saat. AI akan menyusun surat mengikut piawaian rasmi Malaysia, siap untuk dimuat turun ke Word atau PDF.
+          {t.selectorDesc}
         </p>
       </div>
 
@@ -86,7 +90,7 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            placeholder="Cari templat..."
+            placeholder={t.searchPlaceholder}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
@@ -130,7 +134,7 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
               </div>
 
               <div className="pt-4 mt-3 border-t border-slate-100 flex items-center justify-between text-xs text-emerald-600 font-semibold">
-                <span>Gunakan Templat</span>
+                <span>{t.useTemplate}</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </div>
             </div>

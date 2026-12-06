@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { callGeminiGenerateContent } from '@/lib/gemini';
 
 export async function POST(req: Request) {
   try {
@@ -41,39 +42,22 @@ Kembalikan HANYA JSON sah berbentuk:
   "notes": "Nota ringkas jika ada simpulan bahasa atau istilah dialek penting (pilihan)"
 }`;
 
-    const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
-    let result: any = null;
-    let lastError = '';
+    const aiRes = await callGeminiGenerateContent(apiKey, {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      },
+    });
 
-    for (const model of models) {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.2,
-              responseMimeType: 'application/json',
-            },
-          }),
-        }
-      );
-
-      if (res.ok) {
-        result = await res.json();
-        break;
-      }
-      lastError = `${model} (${res.status})`;
-    }
-
-    if (!result) {
+    if (!aiRes.ok) {
       return NextResponse.json(
-        { error: `Perkhidmatan AI gagal dicapai (${lastError}).` },
+        { error: `Perkhidmatan AI gagal dicapai (${aiRes.errorDetail}).` },
         { status: 502 }
       );
     }
+
+    const result = aiRes.data;
 
     const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
     const parsed = rawText ? JSON.parse(rawText) : {};

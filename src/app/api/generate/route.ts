@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { LetterFormData } from '@/types/letter';
 import { LETTER_TEMPLATES } from '@/lib/templates';
 import { formatMalaysianLetter } from '@/lib/letterFormatter';
+import { callGeminiGenerateContent } from '@/lib/gemini';
 
 export async function POST(req: Request) {
   try {
@@ -64,45 +65,24 @@ KEMBALIKAN HANYA JSON VALID BERBENTUK:
   ]
 }`;
 
-    // Call Gemini API (try active models in order)
-    const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
-    let result: any = null;
-    let lastErrorDetail = '';
+    const aiRes = await callGeminiGenerateContent(apiKey, {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+      },
+    });
 
-    for (const model of models) {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.2,
-              responseMimeType: 'application/json',
-            },
-          }),
-        }
-      );
-
-      if (response.ok) {
-        result = await response.json();
-        break;
-      }
-
-      const errText = await response.text();
-      lastErrorDetail = `${model} (${response.status})`;
-      console.warn(`Gemini API failed for ${model}:`, response.status, errText);
-    }
-
-    if (!result) {
+    if (!aiRes.ok) {
       const fallback = formatMalaysianLetter(data);
       return NextResponse.json({
         letter: fallback,
         isMock: true,
-        message: `API AI tidak dapat dicapai (${lastErrorDetail}). Menggunakan templat standard.`,
+        message: `API AI tidak dapat dicapai (${aiRes.errorDetail}). Menggunakan templat standard.`,
       });
     }
+
+    const result = aiRes.data;
 
     const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
     let paragraphs: string[] = [];

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { callGeminiGenerateContent } from '@/lib/gemini';
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -44,51 +45,34 @@ Kembalikan HANYA JSON sah berbentuk:
   "summary": "Ringkasan berstruktur / minit mesyuarat (jika diminta, atau ringkasan 3 poin)"
 }`;
 
-    const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
-    let result: any = null;
-    let lastError = '';
-
-    for (const model of models) {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+    const aiRes = await callGeminiGenerateContent(apiKey, {
+      contents: [
         {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { text: prompt },
-                  {
-                    inlineData: {
-                      mimeType,
-                      data: base64Audio,
-                    },
-                  },
-                ],
+          parts: [
+            { text: prompt },
+            {
+              inlineData: {
+                mimeType,
+                data: base64Audio,
               },
-            ],
-            generationConfig: {
-              temperature: 0.1,
-              responseMimeType: 'application/json',
             },
-          }),
-        }
-      );
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+      },
+    });
 
-      if (res.ok) {
-        result = await res.json();
-        break;
-      }
-      lastError = `${model} (${res.status})`;
-    }
-
-    if (!result) {
+    if (!aiRes.ok) {
       return NextResponse.json(
-        { error: `Gagal memproses audio dengan AI (${lastError}).` },
+        { error: `Gagal memproses audio dengan AI (${aiRes.errorDetail}).` },
         { status: 502 }
       );
     }
+
+    const result = aiRes.data;
 
     const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
     const parsed = rawText ? JSON.parse(rawText) : {};

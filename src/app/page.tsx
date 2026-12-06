@@ -13,6 +13,7 @@ import { LanguageSuite } from '@/components/LanguageSuite';
 import { LetterTemplate, LetterFormData, GeneratedLetter } from '@/types/letter';
 import { GoogleUser } from '@/types/auth';
 import { formatMalaysianLetter } from '@/lib/letterFormatter';
+import { UiLang, UI_TEXT } from '@/lib/i18n';
 import {
   CheckCircle,
   ShieldCheck,
@@ -36,6 +37,7 @@ interface SavedLetterItem {
 }
 
 export default function Home() {
+  const [uiLang, setUiLang] = useState<UiLang>('ms');
   const [activeTool, setActiveTool] = useState<'surat' | 'dialect' | 'audio'>('surat');
   const [selectedTemplate, setSelectedTemplate] = useState<LetterTemplate | null>(null);
   const [step, setStep] = useState<'selector' | 'form' | 'preview'>('selector');
@@ -57,6 +59,11 @@ export default function Home() {
   const [recentLetters, setRecentLetters] = useState<SavedLetterItem[]>([]);
 
   useEffect(() => {
+    const savedLang = localStorage.getItem('penadigital_lang');
+    if (savedLang === 'en' || savedLang === 'ms') {
+      setUiLang(savedLang);
+    }
+
     const savedQuota = localStorage.getItem('surat_ai_quota');
     if (savedQuota) {
       setFreeLettersUsed(parseInt(savedQuota, 10) || 0);
@@ -300,6 +307,13 @@ export default function Home() {
     setGeneratedLetter(null);
   };
 
+  const handleChangeUiLang = (lang: UiLang) => {
+    setUiLang(lang);
+    localStorage.setItem('penadigital_lang', lang);
+  };
+
+  const t = UI_TEXT[uiLang];
+  const canUseFeature = isPro || paidCredits > 0 || freeLettersUsed < 3;
   const stepIndex = step === 'selector' ? 1 : step === 'form' ? 2 : 3;
 
   return (
@@ -315,16 +329,18 @@ export default function Home() {
         onLogout={handleLogout}
         canInstallPwa={canInstallPwa}
         onTriggerInstallPwa={() => setPwaTriggerCount((c) => c + 1)}
+        uiLang={uiLang}
+        onChangeUiLang={handleChangeUiLang}
       />
 
       <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 w-full">
-        {/* Top Module Switcher (Fasa 1, 2, 3) */}
+        {/* Top Module Switcher */}
         <div className="flex justify-center mb-6 no-print">
           <div className="inline-flex flex-wrap justify-center gap-1 p-1.5 bg-white border border-slate-200 rounded-2xl shadow-sm">
             {[
-              { id: 'surat', label: 'Penjana Surat Rasmi', icon: <FileText className="w-4 h-4" /> },
-              { id: 'dialect', label: 'Penterjemah Dialek', icon: <Languages className="w-4 h-4" /> },
-              { id: 'audio', label: 'Transkripsi Audio', icon: <Mic className="w-4 h-4" /> },
+              { id: 'surat', label: t.tabSurat, icon: <FileText className="w-4 h-4" /> },
+              { id: 'dialect', label: t.tabDialect, icon: <Languages className="w-4 h-4" /> },
+              { id: 'audio', label: t.tabAudio, icon: <Mic className="w-4 h-4" /> },
             ].map((tab) => {
               const active = activeTool === tab.id;
               return (
@@ -350,15 +366,23 @@ export default function Home() {
         <div className="max-w-xl mx-auto mb-8 no-print">
           <div className="flex items-center justify-between text-xs font-semibold">
             {[
-              { num: 1, label: 'Pilih Templat' },
-              { num: 2, label: 'Isi Maklumat' },
-              { num: 3, label: 'Semak & Eksport' },
+              { num: 1, label: t.step1 },
+              { num: 2, label: t.step2 },
+              { num: 3, label: t.step3 },
             ].map((s, i) => {
               const isActive = stepIndex === s.num;
               const isDone = stepIndex > s.num;
               return (
                 <React.Fragment key={s.num}>
-                  <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (s.num === 1) setStep('selector');
+                      if (s.num === 2 && selectedTemplate) setStep('form');
+                      if (s.num === 3 && generatedLetter) setStep('preview');
+                    }}
+                    className="flex items-center space-x-2 cursor-pointer focus:outline-none"
+                  >
                     <span
                       className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold transition-colors ${
                         isActive
@@ -375,13 +399,13 @@ export default function Home() {
                         isActive
                           ? 'text-slate-900 font-bold'
                           : isDone
-                          ? 'text-emerald-700'
+                          ? 'text-emerald-700 hover:underline'
                           : 'text-slate-400'
                       }
                     >
                       {s.label}
                     </span>
-                  </div>
+                  </button>
                   {i < 2 && (
                     <div
                       className={`flex-1 h-0.5 mx-2 sm:mx-4 rounded ${
@@ -417,7 +441,14 @@ export default function Home() {
         )}
 
         {activeTool !== 'surat' && (
-          <LanguageSuite mode={activeTool} />
+          <LanguageSuite
+            mode={activeTool}
+            uiLang={uiLang}
+            canUseFeature={canUseFeature}
+            onConsumeQuota={consumeQuotaOrCredit}
+            onRequireUpgrade={() => setIsPricingOpen(true)}
+            isPro={isPro}
+          />
         )}
 
         {activeTool === 'surat' && step === 'selector' && (
@@ -428,14 +459,14 @@ export default function Home() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2 text-sm font-bold text-slate-800">
                     <History className="w-4 h-4 text-emerald-600" />
-                    <span>Surat Terkini Anda</span>
+                    <span>{t.recentTitle}</span>
                   </div>
                   <button
                     onClick={handleClearHistory}
                     className="text-[11px] text-slate-400 hover:text-red-600 flex items-center space-x-1 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>Padam Rekod</span>
+                    <span>{t.clearHistory}</span>
                   </button>
                 </div>
 
@@ -460,6 +491,7 @@ export default function Home() {
             <TemplateSelector
               selectedTemplateId={selectedTemplate?.id || ''}
               onSelectTemplate={handleSelectTemplate}
+              uiLang={uiLang}
             />
 
             {/* Why choose this platform section */}
@@ -537,6 +569,7 @@ export default function Home() {
           <LetterForm
             template={selectedTemplate}
             user={user}
+            initialData={formData}
             onBack={handleBackToSelector}
             onSubmit={handleFormSubmit}
             isLoading={isLoading}
@@ -550,6 +583,7 @@ export default function Home() {
             isMock={isMock}
             message={generationMessage}
             onRegenerate={handleRegenerate}
+            onEditForm={() => setStep('form')}
             onNewLetter={handleNewLetter}
           />
         )}
@@ -579,6 +613,7 @@ export default function Home() {
         isPro={isPro}
         proExpiresAt={proExpiresAt}
         paidCredits={paidCredits}
+        uiLang={uiLang}
       />
 
       <GoogleLoginModal

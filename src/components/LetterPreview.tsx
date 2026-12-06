@@ -10,6 +10,7 @@ import {
   Check, 
   RotateCcw, 
   PlusCircle, 
+  ArrowLeft,
   Edit3, 
   AlertTriangle,
   Info
@@ -21,6 +22,7 @@ interface LetterPreviewProps {
   isMock: boolean;
   message?: string;
   onRegenerate: () => void;
+  onEditForm: () => void;
   onNewLetter: () => void;
 }
 
@@ -30,6 +32,7 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
   isMock,
   message,
   onRegenerate,
+  onEditForm,
   onNewLetter,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -75,13 +78,23 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
     <div className="space-y-6 max-w-4xl mx-auto">
       {/* Top action bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 bg-white rounded-xl border border-slate-200 shadow-sm no-print">
-        <button
-          onClick={onNewLetter}
-          className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-        >
-          <PlusCircle className="w-4 h-4 text-slate-500" />
-          <span>Surat Baharu</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={onEditForm}
+            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4 text-slate-600" />
+            <span>Edit Maklumat</span>
+          </button>
+
+          <button
+            onClick={onNewLetter}
+            className="inline-flex items-center space-x-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+          >
+            <PlusCircle className="w-4 h-4 text-slate-500" />
+            <span>Pilih Templat Lain</span>
+          </button>
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
