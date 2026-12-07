@@ -14,23 +14,42 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Sila masukkan Kod Bil ToyyibPay yang sah.' }, { status: 400 });
     }
 
+    const secretKey = (process.env.TOYYIBPAY_SECRET_KEY || 'k8bb9jnh-ky3j-9spz-nrv3-jneu3t11qqvg').trim();
+
     const formData = new URLSearchParams();
+    formData.append('userSecretKey', secretKey);
     formData.append('billCode', cleanCode);
     formData.append('billpaymentStatus', '1'); // 1 = Successful payment only
 
     const res = await fetch('https://toyyibpay.com/index.php/api/getBillTransactions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
       body: formData.toString(),
     });
 
-    const rawText = await res.text();
+    const rawText = (await res.text()).trim();
+    if (!rawText) {
+      return NextResponse.json(
+        {
+          error:
+            'Tiada rekod ditemui di ToyyibPay. Pastikan anda masukkan Kod Bil (contoh: abc123xy daripada toyyibpay.com/abc123xy), bukan No. Rujukan FPX.',
+        },
+        { status: 404 }
+      );
+    }
+
     let txList: any = null;
     try {
       txList = JSON.parse(rawText);
     } catch {
+      console.error('ToyyibPay getBillTransactions non-JSON:', res.status, rawText.slice(0, 200));
       return NextResponse.json(
-        { error: 'Tidak dapat menyemak rekod ToyyibPay buat masa ini.' },
+        {
+          error: `ToyyibPay tidak memulangkan data sah (HTTP ${res.status}). Pastikan Kod Bil betul atau cuba sebentar lagi.`,
+        },
         { status: 502 }
       );
     }
