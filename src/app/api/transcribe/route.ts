@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
-import { callGeminiGenerateContent } from '@/lib/gemini';
+import { callGeminiGenerateContent, callGroqAudio } from '@/lib/gemini';
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export async function POST(req: Request) {
   try {
     const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
-    if (!apiKey) {
+    const groqKey = (process.env.GROQ_API_KEY || '').trim();
+    if (!apiKey && !groqKey) {
       return NextResponse.json(
-        { error: 'GEMINI_API_KEY belum ditetapkan di pelayan untuk ciri Transkripsi Audio.' },
+        { error: 'GEMINI_API_KEY atau GROQ_API_KEY belum ditetapkan di pelayan.' },
         { status: 503 }
       );
     }
@@ -46,37 +47,53 @@ Kembalikan HANYA JSON sah berbentuk:
   "summary": "Ringkasan berstruktur / minit mesyuarat (jika diminta, atau ringkasan 3 poin)"
 }`;
 
-    const aiRes = await callGeminiGenerateContent(apiKey, {
-      contents: [
-        {
-          parts: [
-            { text: prompt },
-            {
-              inlineData: {
-                mimeType,
-                data: base64Audio,
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json',
-      },
-    });
+    let parsed: any = null;
+    let lastError = '';
 
-    if (!aiRes.ok) {
+    if (apiKey) {
+      const aiRes = await callGeminiGenerateContent(apiKey, {
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              {
+                inlineData: {
+                  mimeType,
+                  data: base64Audio,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: 'application/json',
+        },
+      });
+
+      if (aiRes.ok) {
+        const rawText = aiRes.data.candidates?.[0]?.content?.parts?.[0]?.text;
+        parsed = rawText ? JSON.parse(rawText) : {};
+      } else {
+        lastError = aiRes.errorDetail;
+      }
+    }
+
+    if (!parsed && groqKey) {
+      const groqRes = await callGroqAudio(groqKey, file, outputMode);
+      if (groqRes.ok) {
+        parsed = { transcript: groqRes.transcript, summary: groqRes.summary };
+      } else {
+        lastError = lastError ? `${lastError} | ${groqRes.errorDetail}` : groqRes.errorDetail;
+      }
+    }
+
+    if (!parsed) {
       return NextResponse.json(
-        { error: `Gagal memproses audio dengan AI (${aiRes.errorDetail}).` },
+        { error: `Gagal memproses audio dengan AI (${lastError}).` },
         { status: 502 }
       );
     }
-
-    const result = aiRes.data;
-
-    const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
-    const parsed = rawText ? JSON.parse(rawText) : {};
 
     return NextResponse.json({
       success: true,

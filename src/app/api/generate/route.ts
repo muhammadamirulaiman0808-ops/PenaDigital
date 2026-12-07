@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { LetterFormData } from '@/types/letter';
 import { LETTER_TEMPLATES } from '@/lib/templates';
 import { formatMalaysianLetter } from '@/lib/letterFormatter';
-import { callGeminiGenerateContent } from '@/lib/gemini';
+import { callGeminiGenerateContent, callGroqJson } from '@/lib/gemini';
 
 export async function POST(req: Request) {
   try {
@@ -14,9 +14,10 @@ export async function POST(req: Request) {
 
     const template = LETTER_TEMPLATES.find((t) => t.id === data.templateId);
     const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+    const groqKey = (process.env.GROQ_API_KEY || '').trim();
 
     // IF NO API KEY IS CONFIGURED: Return instant high-quality local rule-based generation
-    if (!apiKey) {
+    if (!apiKey && !groqKey) {
       const formatted = formatMalaysianLetter(data);
       return NextResponse.json({
         letter: formatted,
@@ -65,37 +66,51 @@ KEMBALIKAN HANYA JSON VALID BERBENTUK:
   ]
 }`;
 
-    const aiRes = await callGeminiGenerateContent(apiKey, {
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-      },
-    });
+    let paragraphs: string[] = [];
+    let lastError = '';
 
-    if (!aiRes.ok) {
+    if (apiKey) {
+      const aiRes = await callGeminiGenerateContent(apiKey, {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+        },
+      });
+
+      if (aiRes.ok) {
+        const rawText = aiRes.data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (rawText) {
+          try {
+            const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+            const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+            const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+            paragraphs = Array.isArray(parsed.paragraphs) ? parsed.paragraphs : [];
+          } catch (e) {
+            console.error('Failed to parse AI JSON output:', e);
+          }
+        }
+      } else {
+        lastError = aiRes.errorDetail;
+      }
+    }
+
+    if (paragraphs.length === 0 && groqKey) {
+      const groqRes = await callGroqJson(groqKey, prompt);
+      if (groqRes.ok && Array.isArray(groqRes.parsed?.paragraphs)) {
+        paragraphs = groqRes.parsed.paragraphs;
+      } else if (!groqRes.ok) {
+        lastError = lastError ? `${lastError} | ${groqRes.errorDetail}` : groqRes.errorDetail;
+      }
+    }
+
+    if (paragraphs.length === 0) {
       const fallback = formatMalaysianLetter(data);
       return NextResponse.json({
         letter: fallback,
         isMock: true,
-        message: `API AI tidak dapat dicapai (${aiRes.errorDetail}). Menggunakan templat standard.`,
+        message: `API AI tidak dapat dicapai (${lastError || 'tiada output'}). Menggunakan templat standard.`,
       });
-    }
-
-    const result = aiRes.data;
-
-    const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
-    let paragraphs: string[] = [];
-
-    if (rawText) {
-      try {
-        const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-        const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
-        const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
-        paragraphs = Array.isArray(parsed.paragraphs) ? parsed.paragraphs : [];
-      } catch (e) {
-        console.error('Failed to parse AI JSON output:', e);
-      }
     }
 
     const formatted = formatMalaysianLetter(data, paragraphs.length > 0 ? paragraphs : undefined);

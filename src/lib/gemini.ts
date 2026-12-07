@@ -1,6 +1,6 @@
 /**
- * Shared Gemini API helper with automatic active-model discovery on 404.
- * Prevents breakage when Google retires or renames Gemini model IDs.
+ * Shared AI helper supporting Google Gemini (with active-model discovery)
+ * and automatic fallback to Groq (Llama 3.3 & Whisper) when Gemini is geo-restricted.
  */
 
 let cachedWorkingModel: string | null = null;
@@ -26,7 +26,6 @@ async function discoverFlashModel(apiKey: string): Promise<string | null> {
       )
       .map((m) => m.name!.replace(/^models\//, ''));
 
-    // Prefer flash models (fast & cost-effective), otherwise any valid gemini model
     const preferred =
       validModels.find((n) => n.includes('flash') && !n.includes('8b') && !n.includes('lite')) ||
       validModels.find((n) => n.includes('flash')) ||
@@ -50,7 +49,6 @@ export async function callGeminiGenerateContent(
     'gemini-flash-latest',
   ];
 
-  // Deduplicate while preserving order
   const tried = new Set<string>();
   let lastError = '';
 
@@ -83,13 +81,11 @@ export async function callGeminiGenerateContent(
     lastError = `${model} (${res.status}${googleMsg})`;
     console.warn(`Gemini API failed for ${model}:`, res.status, errText.slice(0, 200));
 
-    // If API key itself is invalid/unauthorized (400/401/403), don't waste calls
     if (res.status === 400 || res.status === 401 || res.status === 403) {
       return { ok: false, errorDetail: lastError };
     }
   }
 
-  // Fallback: dynamically query ListModels to find an active model on this key
   const discovered = await discoverFlashModel(apiKey);
   if (discovered && !tried.has(discovered)) {
     const res = await fetch(
@@ -109,4 +105,100 @@ export async function callGeminiGenerateContent(
   }
 
   return { ok: false, errorDetail: lastError || 'Tiada model aktif ditemui' };
+}
+
+export async function callGroqJson(
+  groqKey: string,
+  prompt: string
+): Promise<{ ok: true; parsed: any; model: string } | { ok: false; errorDetail: string }> {
+  const models = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+  let lastError = '';
+
+  for (const model of models) {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${groqKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        response_format: { type: 'json_object' },
+        messages: [{ role: 'user', content: prompt }],
+      }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const content = data?.choices?.[0]?.message?.content || '{}';
+      try {
+        return { ok: true, parsed: JSON.parse(content), model };
+      } catch {
+        const match = content.match(/\{[\s\S]*\}/);
+        if (match) {
+          return { ok: true, parsed: JSON.parse(match[0]), model };
+        }
+        return { ok: false, errorDetail: `${model} (Invalid JSON)` };
+      }
+    }
+
+    const errText = await res.text().catch(() => '');
+    lastError = `Groq ${model} (${res.status})`;
+    console.warn(`Groq API failed for ${model}:`, res.status, errText.slice(0, 200));
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, errorDetail: lastError };
+    }
+  }
+
+  return { ok: false, errorDetail: lastError };
+}
+
+export async function callGroqAudio(
+  groqKey: string,
+  file: File,
+  mode: string
+): Promise<{ ok: true; transcript: string; summary: string } | { ok: false; errorDetail: string }> {
+  const form = new FormData();
+  form.append('file', file, file.name || 'audio.webm');
+  form.append('model', 'whisper-large-v3-turbo');
+  form.append('response_format', 'json');
+
+  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${groqKey}`,
+    },
+    body: form,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    console.warn('Groq Whisper failed:', res.status, errText.slice(0, 200));
+    return { ok: false, errorDetail: `Groq Whisper (${res.status})` };
+  }
+
+  const data = await res.json();
+  const transcript = (data?.text || '').trim();
+  let summary = '';
+
+  if (mode === 'minutes' && transcript) {
+    const summaryPrompt = `Ringkaskan transkripsi berikut menjadi Minit Mesyuarat / Nota Ringkas yang tersusun dalam Bahasa Melayu baku (Topik Utama, Isi Penting, Tindakan Susulan).
+
+Transkripsi:
+"""
+${transcript}
+"""
+
+Kembalikan HANYA JSON sah:
+{
+  "summary": "Ringkasan berstruktur..."
+}`;
+    const sumRes = await callGroqJson(groqKey, summaryPrompt);
+    if (sumRes.ok) {
+      summary = sumRes.parsed?.summary || '';
+    }
+  }
+
+  return { ok: true, transcript, summary };
 }

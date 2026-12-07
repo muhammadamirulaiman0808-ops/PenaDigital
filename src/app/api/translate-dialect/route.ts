@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { callGeminiGenerateContent } from '@/lib/gemini';
+import { callGeminiGenerateContent, callGroqJson } from '@/lib/gemini';
 
 export async function POST(req: Request) {
   try {
@@ -10,9 +10,10 @@ export async function POST(req: Request) {
     }
 
     const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
-    if (!apiKey) {
+    const groqKey = (process.env.GROQ_API_KEY || '').trim();
+    if (!apiKey && !groqKey) {
       return NextResponse.json(
-        { error: 'GEMINI_API_KEY belum ditetapkan di pelayan untuk ciri Penterjemah Dialek.' },
+        { error: 'GEMINI_API_KEY atau GROQ_API_KEY belum ditetapkan di pelayan.' },
         { status: 503 }
       );
     }
@@ -42,25 +43,41 @@ Kembalikan HANYA JSON sah berbentuk:
   "notes": "Nota ringkas jika ada simpulan bahasa atau istilah dialek penting (pilihan)"
 }`;
 
-    const aiRes = await callGeminiGenerateContent(apiKey, {
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-      },
-    });
+    let parsed: any = null;
+    let lastError = '';
 
-    if (!aiRes.ok) {
+    if (apiKey) {
+      const aiRes = await callGeminiGenerateContent(apiKey, {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+        },
+      });
+
+      if (aiRes.ok) {
+        const rawText = aiRes.data.candidates?.[0]?.content?.parts?.[0]?.text;
+        parsed = rawText ? JSON.parse(rawText) : {};
+      } else {
+        lastError = aiRes.errorDetail;
+      }
+    }
+
+    if (!parsed && groqKey) {
+      const groqRes = await callGroqJson(groqKey, prompt);
+      if (groqRes.ok) {
+        parsed = groqRes.parsed;
+      } else {
+        lastError = lastError ? `${lastError} | ${groqRes.errorDetail}` : groqRes.errorDetail;
+      }
+    }
+
+    if (!parsed) {
       return NextResponse.json(
-        { error: `Perkhidmatan AI gagal dicapai (${aiRes.errorDetail}).` },
+        { error: `Perkhidmatan AI gagal dicapai (${lastError}).` },
         { status: 502 }
       );
     }
-
-    const result = aiRes.data;
-
-    const rawText = result.candidates?.[0]?.content?.parts?.[0]?.text;
-    const parsed = rawText ? JSON.parse(rawText) : {};
 
     return NextResponse.json({
       success: true,
