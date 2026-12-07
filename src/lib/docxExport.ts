@@ -1,8 +1,13 @@
 import { Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle } from 'docx';
 import { saveAs } from 'file-saver';
-import { GeneratedLetter } from '@/types/letter';
+import { GeneratedLetter, LetterLanguage } from '@/types/letter';
 
-export async function exportToDocx(letter: GeneratedLetter, filename: string = 'Surat_Rasmi.docx') {
+export async function exportToDocx(
+  letter: GeneratedLetter,
+  filename: string = 'Surat_Rasmi.docx',
+  language: LetterLanguage = 'ms'
+) {
+  const isEn = language === 'en';
   const doc = new Document({
     styles: {
       default: {
@@ -71,7 +76,9 @@ export async function exportToDocx(letter: GeneratedLetter, filename: string = '
             alignment: AlignmentType.RIGHT,
             children: [
               new TextRun({
-                text: `Rujukan Kami : ${letter.dateAndRef.refNo || '─'}\nTarikh       : ${letter.dateAndRef.date}`,
+                text: `${isEn ? 'Our Ref' : 'Rujukan Kami'} : ${letter.dateAndRef.refNo || '─'}\n${
+                  isEn ? 'Date' : 'Tarikh      '
+                } : ${letter.dateAndRef.date}`,
                 bold: false,
               }),
             ],
@@ -120,18 +127,23 @@ export async function exportToDocx(letter: GeneratedLetter, filename: string = '
             spacing: { before: 120, after: 180 },
           }),
 
-          // SEKIAN TERIMA KASIH
-          new Paragraph({
-            children: [
-              new TextRun({ text: 'Sekian, terima kasih.' }),
-            ],
-            spacing: { after: 180 },
-          }),
+          // SEKIAN TERIMA KASIH (BM only)
+          ...(!isEn
+            ? [
+                new Paragraph({
+                  children: [new TextRun({ text: 'Sekian, terima kasih.' })],
+                  spacing: { after: 180 },
+                }),
+              ]
+            : []),
 
           // SLOGAN / VALEDICTION
           new Paragraph({
             children: [
-              new TextRun({ text: `"${letter.signatureBlock.phrase}"`, bold: true }),
+              new TextRun({
+                text: isEn ? letter.signatureBlock.phrase : `"${letter.signatureBlock.phrase}"`,
+                bold: true,
+              }),
             ],
             spacing: { after: 720 }, // space for signature
           }),

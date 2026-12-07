@@ -37,7 +37,8 @@ export async function POST(req: Request) {
 ${langInstruction}
 
 PANDUAN KETAT:
-1. Struktur Perenggan:
+1. Struktur Perenggan & Gaya Bahasa:
+   - Tulis perenggan yang lengkap, natural, matang dan tersusun (BUKAN senarai separa siap atau nota koma/titik bertindih). Gabungkan semua butiran pengguna (seperti no. matrik, kod kursus, tarikh, masa, sebab) ke dalam ayat rasmi yang lancar.
    - Perenggan pertama (1) ringkas menyatakan tujuan surat dengan jelas.
    - Perenggan kedua (2) dan seterusnya menghuraikan sebab/butiran dan harapan.
    - JANGAN letakkan nombor ("2.", "3.") di hadapan teks perenggan kerana sistem akan menambah nombor perenggan secara automatik.
@@ -46,19 +47,20 @@ PANDUAN KETAT:
    - JANGAN reka nombor kad pengenalan, nombor akaun, atau fakta baharu yang tidak dibekalkan oleh pengguna.
    - Jika maklumat kritikal tiada, gunakan penanda [ISI DI SINI] / [FILL HERE].
 3. Format Output:
-   - Kembalikan HANYA JSON sah dengan kunci "paragraphs" mengandungi array 3-4 perenggan: ["perenggan 1", "perenggan 2", "perenggan 3"].
-   - Jangan sertakan kepala surat (alamat/tarikh/tajuk/penutup) dalam array ini kerana sistem telah menguruskannya secara berasingan.
+   - Kembalikan HANYA JSON sah dengan kunci "subject" (tajuk surat huruf besar dalam bahasa yang dipilih: ${lang === 'en' ? 'ENGLISH' : 'BAHASA MELAYU'}) dan kunci "paragraphs" mengandungi array 3-4 perenggan: ["perenggan 1", "perenggan 2", "perenggan 3"].
+   - Jangan sertakan kepala surat (alamat/tarikh/penutup) dalam array ini kerana sistem telah menguruskannya secara berasingan.
 
 MAKLUMAT PENGGUNA:
 - Jenis Surat: ${template?.name || 'Surat Rasmi'}
-- Pengirim: ${data.senderName} (${data.specificData?.jawatanSemasa || 'Individu'})
+- Pengirim: ${data.senderName} (${data.specificData?.jawatanSemasa || data.specificData?.noMatrik || 'Individu'})
 - Penerima: ${data.recipientTitle || 'Penerima'}, ${data.recipientCompany || 'Organisasi'}
-- Tajuk: ${data.subject || template?.defaultSubject}
+- Tajuk Asal: ${data.subject || template?.defaultSubject}
 - Butiran Spesifik: ${JSON.stringify(data.specificData, null, 2)}
 - Nota Tambahan Pengguna: ${data.additionalNotes || 'Tiada'}
 
 KEMBALIKAN HANYA JSON VALID BERBENTUK:
 {
+  "subject": "TAJUK SURAT HURUF BESAR DALAM BAHASA YANG DIPILIH",
   "paragraphs": [
     "Perenggan 1...",
     "Perenggan 2...",
@@ -67,6 +69,7 @@ KEMBALIKAN HANYA JSON VALID BERBENTUK:
 }`;
 
     let paragraphs: string[] = [];
+    let aiSubject = '';
     let lastError = '';
 
     if (apiKey) {
@@ -86,6 +89,9 @@ KEMBALIKAN HANYA JSON VALID BERBENTUK:
             const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
             const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
             paragraphs = Array.isArray(parsed.paragraphs) ? parsed.paragraphs : [];
+            if (typeof parsed.subject === 'string' && parsed.subject.trim()) {
+              aiSubject = parsed.subject.trim().toUpperCase();
+            }
           } catch (e) {
             console.error('Failed to parse AI JSON output:', e);
           }
@@ -99,6 +105,9 @@ KEMBALIKAN HANYA JSON VALID BERBENTUK:
       const groqRes = await callGroqJson(groqKey, prompt);
       if (groqRes.ok && Array.isArray(groqRes.parsed?.paragraphs)) {
         paragraphs = groqRes.parsed.paragraphs;
+        if (typeof groqRes.parsed.subject === 'string' && groqRes.parsed.subject.trim()) {
+          aiSubject = groqRes.parsed.subject.trim().toUpperCase();
+        }
       } else if (!groqRes.ok) {
         lastError = lastError ? `${lastError} | ${groqRes.errorDetail}` : groqRes.errorDetail;
       }
@@ -113,7 +122,10 @@ KEMBALIKAN HANYA JSON VALID BERBENTUK:
       });
     }
 
-    const formatted = formatMalaysianLetter(data, paragraphs.length > 0 ? paragraphs : undefined);
+    const formatted = formatMalaysianLetter(
+      { ...data, subject: aiSubject || data.subject },
+      paragraphs
+    );
     return NextResponse.json({
       letter: formatted,
       isMock: false,

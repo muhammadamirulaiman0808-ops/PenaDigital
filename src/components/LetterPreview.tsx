@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { GeneratedLetter, LetterFormData } from '@/types/letter';
 import { exportToDocx } from '@/lib/docxExport';
 import { 
@@ -39,6 +39,12 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
   const [isExporting, setIsExporting] = useState(false);
   const [paragraphs, setParagraphs] = useState<string[]>(letter.paragraphs);
   const [subject, setSubject] = useState<string>(letter.subject);
+  const isEn = formData.language === 'en';
+
+  useEffect(() => {
+    setParagraphs(letter.paragraphs);
+    setSubject(letter.subject);
+  }, [letter]);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(letter.fullFormattedText);
@@ -55,7 +61,7 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
         paragraphs,
       };
       const filename = `Surat_${formData.templateId}_${Date.now()}.docx`;
-      await exportToDocx(updatedLetter, filename);
+      await exportToDocx(updatedLetter, filename, formData.language || 'ms');
     } catch (err) {
       console.error('Word export error:', err);
       alert('Ralat ketika memuat turun fail Word. Sila cuba lagi.');
@@ -166,8 +172,14 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
           </div>
 
           <div className="text-xs text-right whitespace-nowrap text-slate-700">
-            <div><span className="font-semibold">Rujukan Kami :</span> {letter.dateAndRef.refNo || '─'}</div>
-            <div><span className="font-semibold">Tarikh       :</span> {letter.dateAndRef.date}</div>
+            <div>
+              <span className="font-semibold">{isEn ? 'Our Ref :' : 'Rujukan Kami :'}</span>{' '}
+              {letter.dateAndRef.refNo || '─'}
+            </div>
+            <div>
+              <span className="font-semibold">{isEn ? 'Date :' : 'Tarikh       :'}</span>{' '}
+              {letter.dateAndRef.date}
+            </div>
           </div>
         </div>
 
@@ -208,13 +220,15 @@ export const LetterPreview: React.FC<LetterPreviewProps> = ({
           {letter.closing}
         </div>
 
-        <div className="mt-4 text-xs font-semibold text-slate-800">
-          Sekian, terima kasih.
-        </div>
+        {!isEn && (
+          <div className="mt-4 text-xs font-semibold text-slate-800">
+            Sekian, terima kasih.
+          </div>
+        )}
 
         {/* VALEDICTION / SLOGAN */}
         <div className="mt-4 text-xs font-bold text-slate-900">
-          "{letter.signatureBlock.phrase}"
+          {isEn ? letter.signatureBlock.phrase : `"${letter.signatureBlock.phrase}"`}
         </div>
 
         {/* SIGNATURE SPACE */}
