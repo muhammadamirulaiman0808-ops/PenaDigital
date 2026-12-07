@@ -4,6 +4,46 @@
  */
 
 let cachedWorkingModel: string | null = null;
+let cachedGroqChatModel: string | null = null;
+let cachedGroqAudioModel: string | null = null;
+
+async function discoverGroqModel(groqKey: string, kind: 'chat' | 'audio'): Promise<string | null> {
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${groqKey}` },
+    });
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const ids: string[] = (data?.data || [])
+      .map((m: { id?: string }) => m.id)
+      .filter((id: unknown): id is string => typeof id === 'string');
+
+    if (kind === 'audio') {
+      return ids.find((id) => id.toLowerCase().includes('whisper')) || null;
+    }
+
+    const chatModels = ids.filter((id) => {
+      const lower = id.toLowerCase();
+      return (
+        !lower.includes('whisper') &&
+        !lower.includes('guard') &&
+        !lower.includes('tts') &&
+        !lower.includes('playai') &&
+        !lower.includes('embed')
+      );
+    });
+
+    return (
+      chatModels.find((id) => id.includes('gpt-oss-120b')) ||
+      chatModels.find((id) => id.includes('llama-3.3') || id.includes('llama-4')) ||
+      chatModels[0] ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
 
 async function discoverFlashModel(apiKey: string): Promise<string | null> {
   try {
@@ -111,47 +151,81 @@ export async function callGroqJson(
   groqKey: string,
   prompt: string
 ): Promise<{ ok: true; parsed: any; model: string } | { ok: false; errorDetail: string }> {
-  const models = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+  const candidates = [
+    ...(cachedGroqChatModel ? [cachedGroqChatModel] : []),
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+    'llama-3.3-70b-versatile',
+  ];
+  const tried = new Set<string>();
   let lastError = '';
 
-  for (const model of models) {
+  const tryModel = async (model: string, useJsonFormat = true) => {
+    const body: Record<string, unknown> = {
+      model,
+      temperature: 0.2,
+      messages: [{ role: 'user', content: prompt }],
+    };
+    if (useJsonFormat) {
+      body.response_format = { type: 'json_object' };
+    }
+
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${groqKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        response_format: { type: 'json_object' },
-        messages: [{ role: 'user', content: prompt }],
-      }),
+      body: JSON.stringify(body),
     });
 
     if (res.ok) {
+      cachedGroqChatModel = model;
       const data = await res.json();
       const content = data?.choices?.[0]?.message?.content || '{}';
       try {
-        return { ok: true, parsed: JSON.parse(content), model };
+        return { ok: true as const, parsed: JSON.parse(content), model };
       } catch {
         const match = content.match(/\{[\s\S]*\}/);
         if (match) {
-          return { ok: true, parsed: JSON.parse(match[0]), model };
+          return { ok: true as const, parsed: JSON.parse(match[0]), model };
         }
-        return { ok: false, errorDetail: `${model} (Invalid JSON)` };
+        return { ok: false as const, status: 500, errorDetail: `${model} (Invalid JSON)` };
       }
     }
 
     const errText = await res.text().catch(() => '');
-    lastError = `Groq ${model} (${res.status})`;
     console.warn(`Groq API failed for ${model}:`, res.status, errText.slice(0, 200));
-    if (res.status === 401 || res.status === 403) {
+    return { ok: false as const, status: res.status, errorDetail: `Groq ${model} (${res.status})` };
+  };
+
+  for (const model of candidates) {
+    if (tried.has(model)) continue;
+    tried.add(model);
+
+    let attempt = await tryModel(model, true);
+    if (!attempt.ok && attempt.status === 400) {
+      attempt = await tryModel(model, false);
+    }
+    if (attempt.ok) return attempt;
+
+    lastError = attempt.errorDetail;
+    if (attempt.status === 401 || attempt.status === 403) {
       return { ok: false, errorDetail: lastError };
     }
   }
 
-  return { ok: false, errorDetail: lastError };
+  const discovered = await discoverGroqModel(groqKey, 'chat');
+  if (discovered && !tried.has(discovered)) {
+    let attempt = await tryModel(discovered, true);
+    if (!attempt.ok && attempt.status === 400) {
+      attempt = await tryModel(discovered, false);
+    }
+    if (attempt.ok) return attempt;
+    lastError = attempt.errorDetail;
+  }
+
+  return { ok: false, errorDetail: lastError || 'Tiada model Groq aktif ditemui' };
 }
 
 export async function callGroqAudio(
@@ -159,23 +233,53 @@ export async function callGroqAudio(
   file: File,
   mode: string
 ): Promise<{ ok: true; transcript: string; summary: string } | { ok: false; errorDetail: string }> {
-  const form = new FormData();
-  form.append('file', file, file.name || 'audio.webm');
-  form.append('model', 'whisper-large-v3-turbo');
-  form.append('response_format', 'json');
+  const tryWhisper = async (model: string) => {
+    const form = new FormData();
+    form.append('file', file, file.name || 'audio.webm');
+    form.append('model', model);
+    form.append('response_format', 'json');
 
-  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${groqKey}`,
-    },
-    body: form,
-  });
+    return fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${groqKey}` },
+      body: form,
+    });
+  };
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    console.warn('Groq Whisper failed:', res.status, errText.slice(0, 200));
-    return { ok: false, errorDetail: `Groq Whisper (${res.status})` };
+  const candidates = [
+    ...(cachedGroqAudioModel ? [cachedGroqAudioModel] : []),
+    'whisper-large-v3-turbo',
+    'whisper-large-v3',
+  ];
+  let res: Response | null = null;
+  let lastStatus = 0;
+
+  for (const model of candidates) {
+    const attempt = await tryWhisper(model);
+    if (attempt.ok) {
+      cachedGroqAudioModel = model;
+      res = attempt;
+      break;
+    }
+    lastStatus = attempt.status;
+    if (attempt.status === 401 || attempt.status === 403) break;
+  }
+
+  if (!res) {
+    const discovered = await discoverGroqModel(groqKey, 'audio');
+    if (discovered && !candidates.includes(discovered)) {
+      const attempt = await tryWhisper(discovered);
+      if (attempt.ok) {
+        cachedGroqAudioModel = discovered;
+        res = attempt;
+      } else {
+        lastStatus = attempt.status;
+      }
+    }
+  }
+
+  if (!res) {
+    return { ok: false, errorDetail: `Groq Whisper (${lastStatus || 'error'})` };
   }
 
   const data = await res.json();
