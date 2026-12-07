@@ -30,7 +30,8 @@ export async function POST(req: Request) {
 
     const arrayBuffer = await file.arrayBuffer();
     const base64Audio = Buffer.from(arrayBuffer).toString('base64');
-    const mimeType = file.type || 'audio/mp3';
+    // Gemini inlineData rejects mimeTypes with codec parameters like "audio/webm;codecs=opus"
+    const mimeType = (file.type || 'audio/mp3').split(';')[0].trim();
 
     const instruction =
       outputMode === 'minutes'

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { LETTER_TEMPLATES, LETTER_CATEGORIES } from '@/lib/templates';
 import { LetterTemplate } from '@/types/letter';
-import { UiLang, UI_TEXT } from '@/lib/i18n';
+import { UiLang, UI_TEXT, CATEGORY_LABELS_EN, TEMPLATE_TRANSLATIONS_EN } from '@/lib/i18n';
 import { 
   Briefcase, 
   GraduationCap, 
@@ -40,10 +40,13 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
 
   const filteredTemplates = LETTER_TEMPLATES.filter((tpl) => {
     const matchesCat = activeCategory === 'semua' || tpl.category === activeCategory;
+    const enInfo = TEMPLATE_TRANSLATIONS_EN[tpl.id];
+    const q = searchQuery.toLowerCase();
     const matchesQuery =
-      tpl.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      tpl.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      tpl.defaultSubject.toLowerCase().includes(searchQuery.toLowerCase());
+      tpl.name.toLowerCase().includes(q) ||
+      tpl.description.toLowerCase().includes(q) ||
+      tpl.defaultSubject.toLowerCase().includes(q) ||
+      (enInfo && (enInfo.name.toLowerCase().includes(q) || enInfo.description.toLowerCase().includes(q)));
     return matchesCat && matchesQuery;
   });
 
@@ -79,7 +82,7 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
                 }`}
               >
                 <span>{iconMap[cat.icon]}</span>
-                <span>{cat.label}</span>
+                <span>{uiLang === 'en' ? CATEGORY_LABELS_EN[cat.id] || cat.label : cat.label}</span>
               </button>
             );
           })}
@@ -102,6 +105,7 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredTemplates.map((template) => {
           const isSelected = selectedTemplateId === template.id;
+          const enInfo = uiLang === 'en' ? TEMPLATE_TRANSLATIONS_EN[template.id] : undefined;
           return (
             <div
               key={template.id}
@@ -115,21 +119,21 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-100">
-                    {template.category.replace('_', ' ')}
+                    {enInfo ? enInfo.category : template.category.replace('_', ' ')}
                   </span>
                   {isSelected && (
                     <span className="text-xs font-semibold text-emerald-600 bg-emerald-100 px-2 py-0.5 rounded">
-                      Dipilih
+                      {t.selected}
                     </span>
                   )}
                 </div>
 
                 <h3 className="font-bold text-slate-900 group-hover:text-emerald-700 transition-colors text-base">
-                  {template.name}
+                  {enInfo ? enInfo.name : template.name}
                 </h3>
 
                 <p className="text-xs text-slate-600 line-clamp-2">
-                  {template.description}
+                  {enInfo ? enInfo.description : template.description}
                 </p>
               </div>
 

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { X, Check, Crown, Loader2, CreditCard, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { X, Check, Crown, Loader2, CreditCard, ShieldCheck, CheckCircle2, LogIn } from 'lucide-react';
 import { GoogleUser } from '@/types/auth';
 import { validateEmail, validateMalaysianPhone } from '@/lib/validation';
 import { UiLang, UI_TEXT } from '@/lib/i18n';
@@ -14,6 +14,8 @@ interface PricingModalProps {
   proExpiresAt?: string | null;
   paidCredits?: number;
   uiLang?: UiLang;
+  onPaymentVerified?: (result: { plan: string; expiresAt: string | null }) => void;
+  onRequireLogin?: () => void;
 }
 
 export const PricingModal: React.FC<PricingModalProps> = ({
@@ -24,6 +26,8 @@ export const PricingModal: React.FC<PricingModalProps> = ({
   proExpiresAt = null,
   paidCredits = 0,
   uiLang = 'ms',
+  onPaymentVerified,
+  onRequireLogin,
 }) => {
   const t = UI_TEXT[uiLang];
   const [selectedPlan, setSelectedPlan] = useState<'pay_per_surat' | 'pro' | null>(null);
@@ -32,6 +36,10 @@ export const PricingModal: React.FC<PricingModalProps> = ({
   const [payerPhone, setPayerPhone] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [showClaimBox, setShowClaimBox] = useState(false);
+  const [claimBillCode, setClaimBillCode] = useState('');
+  const [claimLoading, setClaimLoading] = useState(false);
+  const [claimError, setClaimError] = useState('');
 
   useEffect(() => {
     if (user) {
@@ -44,6 +52,36 @@ export const PricingModal: React.FC<PricingModalProps> = ({
 
   const emailFeedback = validateEmail(payerEmail, true);
   const phoneFeedback = validateMalaysianPhone(payerPhone, true);
+
+  const handleClaimBill = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!claimBillCode.trim()) return;
+    setClaimLoading(true);
+    setClaimError('');
+    try {
+      const res = await fetch('/api/verify-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          billCode: claimBillCode.trim(),
+          userEmail: user?.email || payerEmail || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        onPaymentVerified?.({ plan: data.plan, expiresAt: data.expiresAt });
+        setShowClaimBox(false);
+        setClaimBillCode('');
+        onClose();
+      } else {
+        setClaimError(data.error || 'Gagal mengesahkan Kod Bil ToyyibPay.');
+      }
+    } catch {
+      setClaimError('Ralat rangkaian semasa menyemak Kod Bil.');
+    } finally {
+      setClaimLoading(false);
+    }
+  };
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,6 +219,41 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 className="w-full py-3 px-4 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-md"
               >
                 Tutup &amp; Terus Guna
+              </button>
+            </div>
+          </div>
+        ) : selectedPlan && !user ? (
+          <div className="p-6 sm:p-8 max-w-md mx-auto text-center space-y-4">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+              <LogIn className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-lg font-extrabold text-slate-900">
+                Log Masuk Google Diperlukan
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Sila log masuk akaun Google anda terlebih dahulu sebelum membuat bayaran{' '}
+                <strong>{selectedPlan === 'pay_per_surat' ? 'RM2.00' : 'Pas Pro RM10.00'}</strong> supaya status akses &amp; resit dapat disimpan ke akaun anda.
+              </p>
+            </div>
+            <div className="flex items-center space-x-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setSelectedPlan(null)}
+                className="w-1/3 py-2.5 px-4 text-xs font-semibold rounded-xl border border-slate-300 text-slate-700 bg-white hover:bg-slate-50"
+              >
+                Kembali
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onRequireLogin?.();
+                }}
+                className="w-2/3 py-2.5 px-4 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center space-x-2 shadow-md"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Log Masuk Google Sekarang</span>
               </button>
             </div>
           </div>
@@ -417,6 +490,64 @@ export const PricingModal: React.FC<PricingModalProps> = ({
                 Aktifkan Pas Pro RM10 (FPX)
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Recovery section for users who already paid */}
+        {!isPro && !selectedPlan && (
+          <div className="px-6 sm:px-8 pb-5 text-center">
+            {!showClaimBox ? (
+              <button
+                type="button"
+                onClick={() => setShowClaimBox(true)}
+                className="text-xs font-semibold text-emerald-700 hover:underline"
+              >
+                Sudah bayar sebelum ini tetapi pelan masih Percuma? Sahkan Kod Bil ToyyibPay di sini
+              </button>
+            ) : (
+              <form
+                onSubmit={handleClaimBill}
+                className="max-w-md mx-auto p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5 text-left"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800">
+                    Sahkan Bayaran ToyyibPay
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowClaimBox(false)}
+                    className="text-[11px] text-slate-500 hover:text-slate-700"
+                  >
+                    Tutup
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-600">
+                  Masukkan Kod Bil (contoh: <code className="bg-slate-200 px-1 rounded">abc123xy</code> atau pautan <code className="bg-slate-200 px-1 rounded">toyyibpay.com/...</code>) daripada resit bayaran anda.
+                </p>
+                {claimError && (
+                  <div className="p-2 bg-red-50 border border-red-200 rounded-lg text-[11px] text-red-700">
+                    {claimError}
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Masukkan Kod Bil ToyyibPay"
+                    value={claimBillCode}
+                    onChange={(e) => setClaimBillCode(e.target.value)}
+                    className="flex-1 text-xs px-3 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={claimLoading}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg disabled:opacity-70"
+                  >
+                    {claimLoading ? 'Menyemak...' : 'Sahkan'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         )}
 

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isSupabaseConfigured, supabaseFetch } from '@/lib/supabase';
 
 export async function POST(req: Request) {
   try {
@@ -66,6 +67,20 @@ export async function POST(req: Request) {
 
     if (Array.isArray(data) && data[0]?.BillCode) {
       const billCode = data[0].BillCode;
+
+      if (isSupabaseConfigured() && email) {
+        await supabaseFetch('payments', {
+          method: 'POST',
+          body: JSON.stringify({
+            bill_code: billCode,
+            status: 'pending',
+            amount_sen: billAmount,
+            payer_email: email.trim().toLowerCase(),
+            raw_payload: { planId, name, email, phone },
+          }),
+        }).catch(() => {});
+      }
+
       return NextResponse.json({
         success: true,
         billCode,

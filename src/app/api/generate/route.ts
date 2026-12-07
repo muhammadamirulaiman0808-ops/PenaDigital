@@ -89,8 +89,10 @@ KEMBALIKAN HANYA JSON VALID BERBENTUK:
 
     if (rawText) {
       try {
-        const parsed = JSON.parse(rawText);
-        paragraphs = parsed.paragraphs || [];
+        const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+        const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+        const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+        paragraphs = Array.isArray(parsed.paragraphs) ? parsed.paragraphs : [];
       } catch (e) {
         console.error('Failed to parse AI JSON output:', e);
       }

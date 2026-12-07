@@ -30,6 +30,20 @@ export async function POST(req: Request) {
     console.log('ToyyibPay Callback received:', { status, billCode, refNo, orderId, amountStr });
 
     if (isSupabaseConfigured()) {
+      let payerEmail = payload.email ? payload.email.trim().toLowerCase() : null;
+
+      // Look up payer_email from the pending bill record if ToyyibPay didn't send email
+      if (!payerEmail && billCode) {
+        const lookupRes = await supabaseFetch(
+          `payments?bill_code=eq.${encodeURIComponent(billCode)}&select=payer_email&order=created_at.desc&limit=1`,
+          { method: 'GET' }
+        );
+        if (lookupRes && lookupRes.ok) {
+          const rows = await lookupRes.json();
+          payerEmail = rows?.[0]?.payer_email || null;
+        }
+      }
+
       await supabaseFetch('payments', {
         method: 'POST',
         body: JSON.stringify({
@@ -38,16 +52,16 @@ export async function POST(req: Request) {
           order_id: orderId,
           status,
           amount_sen: amountSen,
-          payer_email: payload.email || null,
+          payer_email: payerEmail,
           raw_payload: payload,
         }),
       });
 
-      // Upgrade user to Pro if payment succeeded (RM10.00 or higher) and email is provided
-      if (status === '1' && payload.email && amountSen >= 1000) {
+      // Upgrade user to Pro if payment succeeded (RM10.00 or higher) and email is known
+      if (status === '1' && payerEmail && amountSen >= 1000) {
         const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
         await supabaseFetch(
-          `users?email=eq.${encodeURIComponent(payload.email.trim().toLowerCase())}`,
+          `users?email=eq.${encodeURIComponent(payerEmail)}`,
           {
             method: 'PATCH',
             body: JSON.stringify({

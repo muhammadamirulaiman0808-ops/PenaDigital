@@ -86,3 +86,64 @@ export const UI_TEXT = {
       'Pay RM10 once for 30 days of unlimited access across all 3 tools (Letters, Dialects & Audio). No auto-debit.',
   },
 } as const;
+
+export const CATEGORY_LABELS_EN: Record<string, string> = {
+  semua: 'All Templates',
+  kerja: 'Jobs & Career',
+  pelajar: 'Students & University',
+  aduan_rayuan: 'Complaints & Appeals',
+  perniagaan: 'Business & Community',
+};
+
+export const TEMPLATE_TRANSLATIONS_EN: Record<string, { name: string; description: string; category: string }> = {
+  cuti_kerja: {
+    name: 'Leave Application Letter',
+    description: 'Apply for annual, emergency, or personal leave from your employer.',
+    category: 'Work',
+  },
+  letak_jawatan: {
+    name: 'Resignation Letter',
+    description: 'Official notice of resignation according to your contract notice period.',
+    category: 'Work',
+  },
+  rayuan_kenaikan: {
+    name: 'Salary Review / Promotion Appeal',
+    description: 'Submit a polite appeal for salary adjustment based on your contributions.',
+    category: 'Work',
+  },
+  tunjuk_sebab: {
+    name: 'Show Cause Reply Letter',
+    description: 'Provide an official and respectful explanation to an employer show-cause letter.',
+    category: 'Work',
+  },
+  cuti_pelajar: {
+    name: 'Class Exemption / Medical Leave Letter',
+    description: 'Request class exemption or medical leave from your dean, lecturer, or tutor.',
+    category: 'Student',
+  },
+  rayuan_peperiksaan: {
+    name: 'Grade Review / Academic Appeal Letter',
+    description: 'Submit an official appeal for exam grade review or continuation of study.',
+    category: 'Student',
+  },
+  aduan_pbt: {
+    name: 'Municipal Council (PBT) Public Complaint',
+    description: 'Report road damage, broken streetlights, clogged drains, or public nuisances.',
+    category: 'Complaint',
+  },
+  rayuan_saman: {
+    name: 'Summons / Compound Reduction Appeal',
+    description: 'Appeal for compound discount on PBT, PDRM, or JPJ traffic summonses.',
+    category: 'Appeal',
+  },
+  tuntutan_bayaran: {
+    name: 'Overdue Invoice Payment Reminder',
+    description: 'Polite reminder or official demand notice for overdue business invoices.',
+    category: 'Business',
+  },
+  jemputan_rasmi: {
+    name: 'Official VIP / Speaker Invitation Letter',
+    description: 'Formal invitation to VIPs, guest speakers, or officiators for community/school events.',
+    category: 'Community',
+  },
+};

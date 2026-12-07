@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { LetterTemplate, LetterFormData, LetterTone, LetterLanguage } from '@/types/letter';
 import { GoogleUser } from '@/types/auth';
+import { UiLang } from '@/lib/i18n';
 import {
   validatePersonName,
   validateMalaysianPhone,
@@ -28,6 +29,7 @@ interface LetterFormProps {
   template: LetterTemplate;
   user: GoogleUser | null;
   initialData?: LetterFormData | null;
+  uiLang?: UiLang;
   onBack: () => void;
   onSubmit: (formData: LetterFormData) => void;
   isLoading: boolean;
@@ -95,6 +97,7 @@ export const LetterForm: React.FC<LetterFormProps> = ({
   template,
   user,
   initialData = null,
+  uiLang = 'ms',
   onBack,
   onSubmit,
   isLoading,
@@ -105,7 +108,7 @@ export const LetterForm: React.FC<LetterFormProps> = ({
     }
     return {
       templateId: template.id,
-      language: 'ms',
+      language: uiLang,
       senderName: user?.name || '',
       senderPhone: '',
       senderEmail: user?.email || '',

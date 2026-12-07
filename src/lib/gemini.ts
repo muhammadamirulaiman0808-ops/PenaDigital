@@ -73,11 +73,18 @@ export async function callGeminiGenerateContent(
     }
 
     const errText = await res.text().catch(() => '');
-    lastError = `${model} (${res.status})`;
+    let googleMsg = '';
+    try {
+      const errJson = JSON.parse(errText);
+      googleMsg = errJson?.error?.message ? ` - ${errJson.error.message.slice(0, 80)}` : '';
+    } catch {
+      // ignore non-json error body
+    }
+    lastError = `${model} (${res.status}${googleMsg})`;
     console.warn(`Gemini API failed for ${model}:`, res.status, errText.slice(0, 200));
 
     // If API key itself is invalid/unauthorized (400/401/403), don't waste calls
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
       return { ok: false, errorDetail: lastError };
     }
   }

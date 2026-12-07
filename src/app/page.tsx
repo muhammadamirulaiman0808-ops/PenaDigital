@@ -110,10 +110,13 @@ export default function Home() {
     }
 
     if (typeof window !== 'undefined') {
-      const urlParams = new URLSearchParams(window.location.search);
+      // ToyyibPay sometimes appends a second '?' instead of '&' on billReturnUrl
+      const normalizedSearch = window.location.search.replace(/\?/g, '&').replace(/^&/, '?');
+      const urlParams = new URLSearchParams(normalizedSearch);
       const paymentParam = urlParams.get('payment');
       const planParam = urlParams.get('plan');
       const statusId = urlParams.get('status_id'); // ToyyibPay: 1 = success, 3 = failed
+      const billCode = urlParams.get('billcode');
 
       if (paymentParam === 'success' && statusId !== '3') {
         setPaymentSuccess(true);
@@ -127,6 +130,15 @@ export default function Home() {
           setProExpiresAt(expiresAt);
           localStorage.setItem('penadigital_pro', JSON.stringify({ active: true, expiresAt }));
         }
+
+        if (billCode) {
+          fetch('/api/verify-payment', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ billCode, userEmail: parsedUser?.email }),
+          }).catch(() => {});
+        }
+
         // Clean URL so refreshing doesn't re-trigger
         window.history.replaceState({}, '', window.location.pathname);
       }
@@ -497,7 +509,7 @@ export default function Home() {
             {/* Why choose this platform section */}
             <div className="pt-8 border-t border-slate-200">
               <h2 className="text-center text-lg font-bold text-slate-800 mb-6">
-                Kenapa Guna PenaDigital AI?
+                {t.whyTitle}
               </h2>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -506,9 +518,13 @@ export default function Home() {
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-slate-900 text-sm">Format Piawai Malaysia</h3>
+                    <h3 className="font-bold text-slate-900 text-sm">
+                      {uiLang === 'en' ? 'Official Malaysian Standard' : 'Format Piawai Malaysia'}
+                    </h3>
                     <p className="text-xs text-slate-600 mt-1">
-                      Mengikut susun atur rasmi kerajaan & korporat: tajuk bold, nombor perenggan bermula perenggan kedua, dan penutup rasmi.
+                      {uiLang === 'en'
+                        ? 'Follows official government & corporate layouts: bold subject, numbered paragraphs from paragraph 2, and formal sign-off.'
+                        : 'Mengikut susun atur rasmi kerajaan & korporat: tajuk bold, nombor perenggan bermula perenggan kedua, dan penutup rasmi.'}
                     </p>
                   </div>
                 </div>
@@ -518,9 +534,13 @@ export default function Home() {
                     <Clock className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-slate-900 text-sm">Siap Kurang 30 Saat</h3>
+                    <h3 className="font-bold text-slate-900 text-sm">
+                      {uiLang === 'en' ? 'Ready in Under 30 Seconds' : 'Siap Kurang 30 Saat'}
+                    </h3>
                     <p className="text-xs text-slate-600 mt-1">
-                      Tak perlu cari contoh di Google atau pening memikirkan ayat. Hanya isi 4–5 ruang ringkas dan surat anda terus siap.
+                      {uiLang === 'en'
+                        ? 'No need to search Google for old samples. Just fill in 4–5 quick fields and your letter is ready immediately.'
+                        : 'Tak perlu cari contoh di Google atau pening memikirkan ayat. Hanya isi 4–5 ruang ringkas dan surat anda terus siap.'}
                     </p>
                   </div>
                 </div>
@@ -530,9 +550,13 @@ export default function Home() {
                     <FileDown className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-slate-900 text-sm">Eksport Word (.docx) & PDF</h3>
+                    <h3 className="font-bold text-slate-900 text-sm">
+                      {uiLang === 'en' ? 'Word (.docx) & PDF Export' : 'Eksport Word (.docx) & PDF'}
+                    </h3>
                     <p className="text-xs text-slate-600 mt-1">
-                      Muat turun terus ke Microsoft Word untuk disimpan atau diedit, serta sokongan cetakan terus PDF bersaiz A4.
+                      {uiLang === 'en'
+                        ? 'Download directly as Microsoft Word to edit or save, plus clean A4 PDF print support.'
+                        : 'Muat turun terus ke Microsoft Word untuk disimpan atau diedit, serta sokongan cetakan terus PDF bersaiz A4.'}
                     </p>
                   </div>
                 </div>
@@ -543,21 +567,31 @@ export default function Home() {
             <div className="bg-slate-100/70 rounded-2xl p-6 sm:p-8 space-y-4">
               <div className="flex items-center space-x-2 text-slate-900 font-bold text-base">
                 <HelpCircle className="w-5 h-5 text-emerald-600" />
-                <span>Soalan Lazim (FAQ)</span>
+                <span>{t.faqTitle}</span>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div className="bg-white p-4 rounded-xl border border-slate-200">
-                  <h4 className="font-bold text-slate-900 mb-1">Adakah format surat ini diterima jabatan kerajaan dan majikan?</h4>
+                  <h4 className="font-bold text-slate-900 mb-1">
+                    {uiLang === 'en'
+                      ? 'Is this letter format accepted by Malaysian government departments and employers?'
+                      : 'Adakah format surat ini diterima jabatan kerajaan dan majikan?'}
+                  </h4>
                   <p className="text-slate-600">
-                    Ya. Susun atur mematuhi panduan penulisan surat rasmi Malaysia dengan kedudukan alamat, nombor rujukan, tarikh, tajuk huruf besar bergaris, dan penutup &quot;Sekian, terima kasih&quot;.
+                    {uiLang === 'en'
+                      ? 'Yes. The layout follows official Malaysian correspondence standards including sender/recipient blocks, reference number, date, underlined uppercase subject, and formal closing.'
+                      : 'Ya. Susun atur mematuhi panduan penulisan surat rasmi Malaysia dengan kedudukan alamat, nombor rujukan, tarikh, tajuk huruf besar bergaris, dan penutup "Sekian, terima kasih".'}
                   </p>
                 </div>
 
                 <div className="bg-white p-4 rounded-xl border border-slate-200">
-                  <h4 className="font-bold text-slate-900 mb-1">Adakah data peribadi saya disimpan?</h4>
+                  <h4 className="font-bold text-slate-900 mb-1">
+                    {uiLang === 'en' ? 'Is my personal data stored?' : 'Adakah data peribadi saya disimpan?'}
+                  </h4>
                   <p className="text-slate-600">
-                    Privasi anda adalah keutamaan kami (PDPA). Rekod sejarah disimpan dalam pelayar peranti anda sendiri dan boleh dipadam bila-bila masa.
+                    {uiLang === 'en'
+                      ? 'Your privacy is our priority (PDPA 2010). Recent letter history is stored locally on your device and can be deleted anytime.'
+                      : 'Privasi anda adalah keutamaan kami (PDPA). Rekod sejarah disimpan dalam pelayar peranti anda sendiri dan boleh dipadam bila-bila masa.'}
                   </p>
                 </div>
               </div>
@@ -570,6 +604,7 @@ export default function Home() {
             template={selectedTemplate}
             user={user}
             initialData={formData}
+            uiLang={uiLang}
             onBack={handleBackToSelector}
             onSubmit={handleFormSubmit}
             isLoading={isLoading}
@@ -593,14 +628,14 @@ export default function Home() {
       <footer className="border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500 no-print">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <div>
-            © {new Date().getFullYear()} <strong>PenaDigital AI</strong>. Hak Cipta Terpelihara (Malaysia).
+            © {new Date().getFullYear()} <strong>PenaDigital AI</strong>. {uiLang === 'en' ? 'All Rights Reserved (Malaysia).' : 'Hak Cipta Terpelihara (Malaysia).'}
           </div>
           <div className="flex items-center space-x-4">
-            <Link href="/terma" className="hover:underline">Syarat Perkhidmatan</Link>
+            <Link href="/terma" className="hover:underline">{uiLang === 'en' ? 'Terms of Service' : 'Syarat Perkhidmatan'}</Link>
             <span>•</span>
-            <Link href="/privasi" className="hover:underline">Dasar Privasi (PDPA)</Link>
+            <Link href="/privasi" className="hover:underline">{uiLang === 'en' ? 'Privacy Policy (PDPA)' : 'Dasar Privasi (PDPA)'}</Link>
             <span>•</span>
-            <span className="hover:underline cursor-pointer" onClick={() => setIsPricingOpen(true)}>Harga & Pakej</span>
+            <span className="hover:underline cursor-pointer" onClick={() => setIsPricingOpen(true)}>{uiLang === 'en' ? 'Pricing & Plans' : 'Harga & Pakej'}</span>
           </div>
         </div>
       </footer>
@@ -614,6 +649,20 @@ export default function Home() {
         proExpiresAt={proExpiresAt}
         paidCredits={paidCredits}
         uiLang={uiLang}
+        onRequireLogin={() => setIsLoginOpen(true)}
+        onPaymentVerified={({ plan, expiresAt }) => {
+          setPaymentSuccess(true);
+          if (plan === 'pay_per_surat') {
+            const nextCredits = paidCredits + 1;
+            setPaidCredits(nextCredits);
+            localStorage.setItem('penadigital_credits', nextCredits.toString());
+          } else {
+            const exp = expiresAt || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+            setIsPro(true);
+            setProExpiresAt(exp);
+            localStorage.setItem('penadigital_pro', JSON.stringify({ active: true, expiresAt: exp }));
+          }
+        }}
       />
 
       <GoogleLoginModal
